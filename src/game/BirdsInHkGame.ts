@@ -322,7 +322,7 @@ export class BirdsInHkGame {
     // The grounds of the estate, laid out around the eight towers.
     this.scene.remove(this.plaza.group);
     this.plaza.dispose();
-    this.plaza = new MemorialPlaza(blocks.map(block => block.position));
+    this.plaza = new MemorialPlaza(blocks.map(block => block.position), { mirror: !deviceTier().phone && deviceTier().bloom });
     this.scene.add(this.plaza.group);
     this.streetLife.setLevelGround((x, z) => (this.plaza.group.visible ? this.plaza.surfaceAt(x, z) : null));
     this.courtPlacer = blocks.length > 0
@@ -883,6 +883,7 @@ export class BirdsInHkGame {
       if (this.timeBlend >= 1) this.configureEnvironment();
     }
     this.flowers.update(deltaSeconds, this.camera.position);
+    this.plaza.update(deltaSeconds, this.camera.position);
     this.post.render();
     if (this.mode === 'playing') {
       if (!this.renderVerified) this.renderVerified = this.hasNonBlankFramebuffer();

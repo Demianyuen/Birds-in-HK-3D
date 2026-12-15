@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MEMORIAL_PLAZA } from '../openWorld/contentRules';
 import { BLOCK_RADIUS } from './plan';
+import { StillWater } from './StillWater';
 
 export interface GroundPoint {
   x: number;
@@ -47,9 +48,14 @@ export class MemorialPlaza {
   private measuredY: number | null = null;
   private towerY: number | null = null;
   private wanted = false;
+  /** The still-water memorial at the middle of the square. */
+  public readonly water: StillWater;
 
-  /** `towers`: the tower centres (local metres). Without them only the square is built. */
-  public constructor(towers: readonly GroundPoint[] = []) {
+  /**
+   * `towers`: the tower centres (local metres). Without them only the square is built.
+   * `mirror`: the water may draw a true reflection when close (computers).
+   */
+  public constructor(towers: readonly GroundPoint[] = [], { mirror = false }: { mirror?: boolean } = {}) {
     this.group.name = 'Wang Fuk Court grounds';
     this.group.visible = false;
     this.outline = towers.length >= 3 ? estateOutline([...towers, MEMORIAL_PLAZA], ESTATE_MARGIN) : circleOutline(MEMORIAL_PLAZA, MEMORIAL_PLAZA.radius + 4);
@@ -78,6 +84,13 @@ export class MemorialPlaza {
     this.add(furniture.lamps, glow, 'lamps', false);
     this.plinths.name = 'tower plinths';
     this.group.add(this.plinths);
+    this.water = new StillWater(MEMORIAL_PLAZA, mirror);
+    this.group.add(this.water.group);
+  }
+
+  /** Per frame: the water and its lights. */
+  public update(deltaSeconds: number, camera?: Vector3): void {
+    if (this.group.visible) this.water.update(deltaSeconds, camera);
   }
 
   /** Height of the grounds, once known (null until measured). */
@@ -211,6 +224,7 @@ export class MemorialPlaza {
       if ((object as Mesh).isMesh) (object as Mesh).geometry.dispose();
     });
     for (const material of this.materials) material.dispose();
+    this.water.dispose();
   }
 
   private add(geometry: BufferGeometry | null, material: Material, name: string, shadows = true): void {

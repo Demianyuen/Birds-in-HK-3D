@@ -359,7 +359,9 @@ export class MemorialFlowers {
       const remembrance = this.flowers.size > 0 ? Math.min(0.08, 0.03 + Math.log10(this.flowers.size + 1) * 0.015) : 0;
       // From afar it guides; close by it stays as a soft column at the middle of the square, never a wall of light.
       const far = MathClamp((near - 60) / 260, 0, 1) * (this.guideWanted ? 0.2 : remembrance);
-      const target = Math.max(far, 0.085);
+      // Right beside the still water it all but fades, so the water and its lights are seen without it.
+      const close = 0.03 + 0.055 * MathClamp((near - 12) / 30, 0, 1);
+      const target = Math.max(far, close);
       material.opacity += (target - material.opacity) * Math.min(1, deltaSeconds * 2);
       this.guide.visible = material.opacity > 0.005;
     }
