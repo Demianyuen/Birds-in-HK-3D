@@ -1,7 +1,10 @@
 const sessionId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const evidenceSchema = 6;
+/** Only the development and preview servers on this computer collect these; the live site has nowhere to put them. */
+const collected = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname ?? '');
 
 export function reportRuntimeEvent(type: string, details: Record<string, unknown> = {}): void {
+  if (!collected) return;
   const payload = {
     sessionId,
     evidenceSchema,
@@ -21,6 +24,7 @@ export function reportRuntimeEvent(type: string, details: Record<string, unknown
 }
 
 export async function captureRuntimeFrame(canvas: HTMLCanvasElement): Promise<boolean> {
+  if (!collected) return false;
   try {
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) return false;

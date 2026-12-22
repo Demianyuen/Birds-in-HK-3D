@@ -62,7 +62,9 @@ bool buildingMaskHides(vec3 world) {
   if (m.x < 0.5) return false;
   vec3 n = normalize(cross(dFdx(world), dFdy(world)));
   bool level = abs(n.y) > 0.75;
-  return !(level && world.y < m.y - 6.0);
+  // Beside a low building the ground is less than 6 m under its roof: flat ground there stays too.
+  bool flatGround = abs(n.y) > 0.93 && world.y < m.y - 1.8;
+  return !(flatGround || (level && world.y < m.y - 6.0));
 }`;
 
 export class BuildingMask {

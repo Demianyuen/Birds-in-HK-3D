@@ -35,6 +35,9 @@ export const FLOWER_RING = { inner: 4.2, outer: 5 };
  * The aerial photo mesh between tall towers is a lumpy, sloping mass (the survey
  * cannot see down there), so inside the grounds it is cut away above this level.
  */
+/** The grass bank at the edge never rises higher than this above the lawn (m). */
+const BANK_RISE = 3.5;
+
 export class MemorialPlaza {
   public readonly group = new Group();
   private readonly outline: GroundPoint[];
@@ -185,7 +188,8 @@ export class MemorialPlaza {
         if (hit.point.y < level - 6 || hit.point.y > level + 14) continue;
         if (ground === null || hit.point.y < ground) ground = hit.point.y;
       }
-      return ground ?? level;
+      // Real land here is within a few metres of the lawn; anything higher is a melted building, not ground to meet.
+      return ground === null ? level : Math.min(ground, level + BANK_RISE);
     });
     this.setBank(bankGeometry(this.outline, outward, heights.map(height => height - level)));
     return true;

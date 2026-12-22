@@ -99,6 +99,8 @@ interface Mover {
   z: number;
   lift: number;
   liftTarget: number;
+  /** Whether a surface was found under it: null until looked for. Nobody is drawn standing on nothing. */
+  grounded: boolean | null;
   /** Facing, eased so a walker turns a corner instead of snapping round. NaN until first drawn. */
   heading: number;
 }
@@ -327,6 +329,7 @@ export class StreetLife {
         mover.active = false;
         continue;
       }
+      if (this.roots.length > 0 && !mover.line.bridge && (driving ? mover.grounded === false : mover.grounded !== true)) continue;
       const level = this.levelAt ? this.levelAt(point.x, point.z) : null;
       if (level !== null) {
         // The estate grounds are laid out by hand; the mapped roads and footpaths there no longer
@@ -421,6 +424,7 @@ export class StreetLife {
       mover.heading = Number.NaN;
       mover.lift = 0;
       mover.liftTarget = 0;
+      mover.grounded = null;
       mover.active = true;
       return true;
     }
@@ -587,12 +591,20 @@ export class StreetLife {
       const estimate = this.ground(mover.x, mover.z);
       this.raycaster.set(this.position.set(mover.x, estimate + 30, mover.z), DOWN);
       let best: number | null = null;
+      let lowest: number | null = null;
       for (const hit of this.raycaster.intersectObjects(this.roots, true)) {
+        const away = Math.abs(hit.point.y - estimate);
+        if (away > 20) continue;
+        if (lowest === null || hit.point.y < lowest) lowest = hit.point.y;
         // The surface nearest the terrain estimate: the street, not a roof or a canopy above it.
-        if (Math.abs(hit.point.y - estimate) > 8) continue;
-        if (best === null || Math.abs(hit.point.y - estimate) < Math.abs(best - estimate)) best = hit.point.y;
+        if (away <= 8 && (best === null || away < Math.abs(best - estimate))) best = hit.point.y;
       }
-      mover.liftTarget = best === null ? 0 : best + 0.03 - estimate;
+      // Where the terrain model is far out, the lowest thing showing there is the street.
+      const street = best ?? lowest;
+      const first = mover.grounded !== true;
+      mover.grounded = street !== null;
+      mover.liftTarget = street === null ? 0 : street + 0.03 - estimate;
+      if (first) mover.lift = mover.liftTarget;
     }
   }
 
@@ -719,7 +731,7 @@ export class StreetLife {
 // ---- helpers ------------------------------------------------------------------------------
 
 function emptyMover(): Mover {
-  return { line: { points: [], laneClass: 'minor', oneway: 0, bridge: false }, seg: 0, t: 0, dir: 1, speed: 0, offset: 0, colour: new Color(), kind: 0, phase: 0, active: false, x: 0, z: 0, lift: 0, liftTarget: 0, heading: Number.NaN };
+  return { line: { points: [], laneClass: 'minor', oneway: 0, bridge: false }, seg: 0, t: 0, dir: 1, speed: 0, offset: 0, colour: new Color(), kind: 0, phase: 0, active: false, x: 0, z: 0, lift: 0, liftTarget: 0, grounded: null, heading: Number.NaN };
 }
 
 function cellKey(x: number, z: number): string {

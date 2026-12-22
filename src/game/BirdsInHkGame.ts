@@ -127,7 +127,7 @@ export class BirdsInHkGame {
   private readonly cleanWanted = new URLSearchParams(window.location.search).get('buildings') !== 'photo';
   private readonly mask = new BuildingMask(deviceTier().phone || deviceTier().maxPixelRatio <= 1 ? 2_048 : 4_096);
   private photoShown = false;
-  private edgeFits = 0;
+  private edgeFitChanges = -1;
   private lastEdgeFit = 0;
   /** Quiet background music (A = 432 Hz), started on the visitor's first tap. */
   public readonly music = new AmbientMusic();
@@ -210,6 +210,7 @@ export class BirdsInHkGame {
     );
     harbour.rotation.x = -Math.PI / 2;
     harbour.position.y = -2.5;
+    harbour.renderOrder = -0.8; // before the earth under the photo mesh, which writes no depth
     harbour.receiveShadow = true;
     this.scene.add(harbour);
 
@@ -346,7 +347,7 @@ export class BirdsInHkGame {
               if (Math.abs(block.baseY - level) > 1.5) this.court.place(block.block, block.pose, level, block.height + block.baseY - level);
             }
           }
-          this.edgeFits = 0;
+          this.edgeFitChanges = -1;
           this.refreshCutouts();
           this.applyWorldPresentation();
         },
@@ -793,10 +794,11 @@ export class BirdsInHkGame {
     if (this.plaza.level !== null) {
       // Keep the grass bank matched to the land around as the photo mesh gains detail.
       const now = performance.now();
-      // A few times only: each fit casts a ring of rays at the photo mesh.
-      if (this.edgeFits < 4 && now - this.lastEdgeFit > 6_000) {
+      // Only when the map has changed since the last one: each fit casts a ring of rays at the photo mesh.
+      const models = this.photoMesh.changes;
+      if (models !== this.edgeFitChanges && now - this.lastEdgeFit > 6_000) {
         this.lastEdgeFit = now;
-        this.edgeFits += 1;
+        this.edgeFitChanges = models;
         this.plaza.fitEdge(nearCourt.on ? [this.photoMesh.group, this.aerialGround.group] : [this.photoMesh.group]);
       }
       return;

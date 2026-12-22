@@ -189,6 +189,17 @@ export class MemorialFlowers {
       map: verticalFadeTexture(), color: '#fff2d2', transparent: true, opacity: 0,
       blending: AdditiveBlending, depthWrite: false, side: 2,
     });
+    // Fades towards its sides, so the column never shows a hard edge against the sky.
+    guideMaterial.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vColumnWorld;\nvarying vec2 vColumnOut;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvColumnWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvColumnOut = position.xz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vColumnWorld;\nvarying vec2 vColumnOut;')
+        .replace('#include <opaque_fragment>', `float columnFacing = abs(dot(normalize(vColumnOut), normalize(cameraPosition.xz - vColumnWorld.xz)));
+diffuseColor.a *= smoothstep(0.0, 0.85, columnFacing) * 1.25;
+#include <opaque_fragment>`);
+    };
     this.disposables.push(guideGeometry, guideMaterial, guideMaterial.map!);
     this.guide = new Mesh(guideGeometry, guideMaterial);
     this.guide.name = 'Memorial guide light';

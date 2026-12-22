@@ -37,15 +37,28 @@ const MIN_HITS = 40;
 /** Quick tries per tower while the photo mesh is still sharpening; after these a tower is retried slowly, never given up. */
 const QUICK_ATTEMPTS = 8;
 const SLOW_RETRY_SECONDS = 3;
-/** Towers measured on the live map (16 Nov 2026) are stood where they were measured then, with no rays cast. */
 /** Measuring rays cast per frame: a whole tower at once (72 rays against the photo mesh) made the flight stutter on arrival. */
 const RAYS_PER_FRAME = 6;
-const KNOWN_POSES: Readonly<Record<string, { x: number; z: number; yaw: number; baseY: number; height: number }>> = {
-  H: { x: 81, z: -16, yaw: (134.1 * Math.PI) / 180, baseY: 6.8, height: 87.3 },
-  G: { x: 82, z: 24, yaw: (47.3 * Math.PI) / 180, baseY: 6.8, height: 88 },
-  F: { x: 86, z: 64, yaw: (125.6 * Math.PI) / 180, baseY: 6.3, height: 87.2 },
-  E: { x: 43, z: 68, yaw: (48.9 * Math.PI) / 180, baseY: 7.3, height: 86.2 },
+/**
+ * Where the eight towers stand, fitted to the outer walls of the official CSDI
+ * building models (23 Dec 2026, 120 rays a tower, mean error 1.0-1.4 m; every tower
+ * turned about 47 degrees, roofs at 97.6 m). Measuring them afresh in the photo mesh on
+ * each visit put them metres apart from one visit to the next while the map was coarse.
+ */
+const radians = (degrees: number): number => (degrees * Math.PI) / 180;
+export const KNOWN_POSES: Readonly<Record<string, { x: number; z: number; yaw: number; baseY: number; height: number }>> = {
+  A: { x: -50.5, z: -19.6, yaw: radians(46.9), baseY: 6.8, height: 87.3 },
+  B: { x: -46.1, z: 17.1, yaw: radians(46.1), baseY: 6.8, height: 87.3 },
+  C: { x: -19.8, z: 41.4, yaw: radians(47.5), baseY: 6.8, height: 87.3 },
+  D: { x: 16.7, z: 43.2, yaw: radians(46.9), baseY: 6.8, height: 87.3 },
+  E: { x: 43.1, z: 67.7, yaw: radians(47.1), baseY: 6.8, height: 87.3 },
+  F: { x: 85.7, z: 63.9, yaw: radians(47), baseY: 6.8, height: 87.3 },
+  G: { x: 83.5, z: 25.9, yaw: radians(46.1), baseY: 6.8, height: 87.3 },
+  H: { x: 81.5, z: -14.3, yaw: radians(46.6), baseY: 6.8, height: 87.3 },
 };
+/** Trees off the laid-out grounds follow the terrain model only this far from the towers' level (it is rough there). */
+const TREE_RISE = 0.8;
+const TREE_SINK = 1.5;
 /** Only measure towers the bird is near enough for the photo mesh to be detailed there (m). */
 const MEASURE_RANGE = 700;
 const MEASURE_INTERVAL = 0.35;
@@ -65,6 +78,7 @@ export class CourtPlacer {
   private lastAttempt = -10;
   private treesStarted = false;
   private groundOffset = 0;
+  private treeLevel = 0;
   private totalAttempts = 0;
   private readonly retryAt = new Map<string, number>();
   /** The tower being measured, a few rays each frame. */
@@ -93,7 +107,14 @@ export class CourtPlacer {
   public update(deltaSeconds: number, bird: Vector3, ready: boolean): void {
     this.clock += deltaSeconds;
     if (this.treesStarted) {
-      this.grove.update((x, z) => this.world.surface?.(x, z) ?? this.world.terrain(x, z) + this.groundOffset);
+      this.grove.update((x, z) => this.world.surface?.(x, z)
+        ?? Math.min(this.treeLevel + TREE_RISE, Math.max(this.treeLevel - TREE_SINK, this.world.terrain(x, z) + this.groundOffset)));
+    }
+    // Towers whose place is known need no measuring: one a frame, whatever the map shows yet.
+    const known = this.markers.find(marker => !this.court.has(marker.block) && this.isKnown(marker));
+    if (known) {
+      this.placeKnown(known);
+      return;
     }
     if (!ready || this.markers.length === 0 || this.court.count >= this.markers.length) {
       this.job = null;
@@ -116,8 +137,6 @@ export class CourtPlacer {
     this.attempts.set(next.marker.block, tries);
     if (tries >= QUICK_ATTEMPTS) this.retryAt.set(next.marker.block, this.clock + SLOW_RETRY_SECONDS);
     this.totalAttempts += 1;
-    // A tower already measured on the live map needs no rays at all.
-    if (this.placeKnown(next.marker)) return;
     this.job = { marker: next.marker, tries, terrain: this.world.terrain(next.marker.x, next.marker.z), directions: probeDirections(72), samples: [] };
   }
 
@@ -145,15 +164,17 @@ export class CourtPlacer {
     this.finishBlock(job.marker, job.tries, job.terrain, job.samples, roots);
   }
 
-  /** A tower that could not be measured after many tries, stood where it was measured on the live map. */
-  private placeKnown(marker: CourtMarker): boolean {
+  private isKnown(marker: CourtMarker): boolean {
     const known = KNOWN_POSES[marker.block];
-    if (!known || Math.hypot(known.x - marker.x, known.z - marker.z) > 12) return false;
+    return known !== undefined && Math.hypot(known.x - marker.x, known.z - marker.z) <= 12;
+  }
+
+  private placeKnown(marker: CourtMarker): void {
+    const known = KNOWN_POSES[marker.block];
     this.fits.set(marker.block, { x: known.x, z: known.z, yaw: known.yaw, error: 0, rays: 0, height: known.height });
     this.court.place(marker.block, known, known.baseY, known.height);
-    if (!this.treesStarted) this.startTrees(known.baseY - this.world.terrain(marker.x, marker.z));
+    if (!this.treesStarted) this.startTrees(known.baseY - this.world.terrain(marker.x, marker.z), known.baseY);
     this.onPlaced();
-    return true;
   }
 
   private finishBlock(marker: CourtMarker, tries: number, terrain: number, samples: ProfileSample[], roots: Object3D[]): boolean {
@@ -180,7 +201,7 @@ export class CourtPlacer {
     }
     this.fits.set(marker.block, { ...fit, height: body });
     this.court.place(marker.block, fit, baseY, body);
-    if (!this.treesStarted) this.startTrees(baseY - terrain);
+    if (!this.treesStarted) this.startTrees(baseY - terrain, baseY);
     this.onPlaced();
     return true;
   }
@@ -193,8 +214,9 @@ export class CourtPlacer {
     return hit ? hit.point.y : null;
   }
 
-  private startTrees(offset: number): void {
+  private startTrees(offset: number, level: number): void {
     this.treesStarted = true;
+    this.treeLevel = level;
     this.groundOffset = offset;
     const circle = BLOCK_RADIUS + 4;
     const spots = scatterTrees(this.markers.map(marker => ({ x: marker.x, z: marker.z, yaw: 0 })), {

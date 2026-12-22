@@ -4,7 +4,7 @@ import { MASK_GLSL_DECLARATIONS, maskUniforms } from './BuildingMask';
 import { insideConvex as insideOutline } from '../wangFuk/MemorialPlaza';
 import type { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin, LoadRegionPlugin, ReorientationPlugin, SphereRegion } from '3d-tiles-renderer/plugins';
-import { Color, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, Sphere, Vector2, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { CircleGeometry, Color, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, Sphere, Vector2, Vector4, type Material, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { createRegionClippingPlanes } from './CsdiTiles';
@@ -16,6 +16,10 @@ const STREAMING_EDGE_BUFFER_METRES = 650;
 const MAX_CUTOUTS = 16;
 /** Corners of the one convex area cut away as a whole (the grounds of Wang Fuk Court). */
 const MAX_AREA_CORNERS = 48;
+
+/** About the level of the land round the estate (m), and the grey-green of its aerial photos. */
+const UNDERLAY_HEIGHT = 6;
+const UNDERLAY_COLOUR = '#6d7263';
 
 export interface PhotoMeshMetrics {
   models: number;
@@ -45,6 +49,13 @@ export class PhotoMeshTiles {
   private readonly cutoutCount = { value: 0 };
   private readonly loadedModels = new Set<Object3D>();
   private errors = 0;
+  /** Counts models that came or went, so what is measured on the mesh knows when to measure again. */
+  public changes = 0;
+  /** Seen only through the small gaps left where a melted building is cut away: earth, not sky. */
+  private readonly underlay = new Mesh(
+    new CircleGeometry(1, 64).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: UNDERLAY_COLOUR, depthWrite: false }),
+  );
 
   public constructor() {
     this.group.name = 'LandsD aerial photo mesh';
@@ -93,11 +104,18 @@ export class PhotoMeshTiles {
     }));
     const clipping = createRegionClippingPlanes(region.flightRadiusMetres);
     this.group.add(tiles.group);
+    this.underlay.name = 'earth under the photo mesh';
+    this.underlay.scale.setScalar(region.flightRadiusMetres);
+    this.underlay.position.y = UNDERLAY_HEIGHT;
+    this.underlay.renderOrder = -0.5; // over the sea plane and under everything else (it writes no depth)
+    this.underlay.raycast = () => undefined;
+    this.group.add(this.underlay);
 
     await new Promise<void>(resolve => {
       let settled = false;
       tiles.addEventListener('load-model', (event: { scene: Object3D }) => {
         this.loadedModels.add(event.scene);
+        this.changes += 1;
         event.scene.traverse(object => {
           const mesh = object as Mesh;
           if (!mesh.isMesh) return;
@@ -135,6 +153,7 @@ export class PhotoMeshTiles {
       });
       tiles.addEventListener('dispose-model', (event: { scene: Object3D }) => {
         this.loadedModels.delete(event.scene);
+        this.changes += 1;
         event.scene.traverse(object => {
           const mesh = object as Mesh;
           if (!mesh.isMesh) return;
@@ -244,6 +263,7 @@ if (uClean > 0.5 && buildingMaskHides(vPhotoWorld)) discard;`);
 
   public setTint(tint: Color): void {
     this.tint.copy(tint);
+    this.underlay.material.color.set(UNDERLAY_COLOUR).multiply(this.tint);
     for (const material of this.materials) {
       const base = typeof material.userData.baseColour === 'number' ? material.userData.baseColour : 1;
       material.color.setScalar(base).multiply(this.tint);
@@ -252,6 +272,7 @@ if (uClean > 0.5 && buildingMaskHides(vPhotoWorld)) discard;`);
 
   public update(camera: PerspectiveCamera, renderer: WebGLRenderer): void {
     if (!this.tiles || !this.group.visible) return;
+    this.underlay.visible = this.ready;
     camera.updateMatrixWorld(true);
     this.tiles.group.updateMatrixWorld(true);
     this.tiles.setResolutionFromRenderer(camera, renderer);

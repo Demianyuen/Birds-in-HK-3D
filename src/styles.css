@@ -906,3 +906,26 @@ body:not([data-tools]) .game-hud dl > div:last-child { display: none; }
 .share-button { right: 84px; }
 .share-button[hidden] { display: none; }
 .about-link { color: inherit; text-underline-offset: 3px; }
+
+/* Keys along the bottom: kept between the status line on the left and the small buttons on the
+   right (two lines if need be), with the flower button and its words standing above them. */
+@media (min-width: 721px) {
+  .controls-hint { max-width: calc(100vw - 640px); }
+  .flower-place-button { bottom: 80px; }
+  .flower-prompt { bottom: 136px; }
+}
+@media (max-width: 1080px) { .controls-hint { display: none; } }
+
+/* Phones: the dial stays clear of the round map, and the small buttons, the speak button,
+   the hint and the flower's words each have a place of their own. */
+@media (max-width: 720px) {
+  .game-hud { width: min(286px, calc(100vw - 142px)); }
+  .game-hud dl div { padding: 9px 7px; }
+  .danmaku-toggle { bottom: calc(42px + env(safe-area-inset-bottom)); }
+  .speak-button { right: auto; left: 16px; bottom: calc(98px + env(safe-area-inset-bottom)); }
+  .share-button { right: auto; left: 16px; bottom: calc(144px + env(safe-area-inset-bottom)); }
+  .flower-prompt { max-width: min(560px, calc(100vw - 176px)); }
+}
+@media (hover: none) and (pointer: coarse) {
+  .touch-hint { bottom: calc(246px + env(safe-area-inset-bottom)); }
+}

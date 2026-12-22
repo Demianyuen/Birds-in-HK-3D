@@ -58,6 +58,8 @@ const CLIMB_FAST = 2.0;
 const CLING_HEAD_ON = 0.5;
 /** Surfaces steeper than this (|normal.y|) count as walls to cling to. */
 const CLING_MAX_NORMAL_Y = 0.45;
+/** Bumping into something this near the ground (m) lands the bird beside it instead of holding on. */
+const FOOT_REACH = 2.6;
 
 interface Collision {
   point: Vector3;
@@ -438,6 +440,11 @@ export class BirdController {
         ? -heading.normalize().dot(wall.normalize())
         : 1;
       if (Math.abs(collision.normal.y) < CLING_MAX_NORMAL_Y && headOn > CLING_HEAD_ON) {
+        // A bench, a hedge or the edge of the water: come down at its foot rather than hang on at knee height.
+        if (this.landAtFoot(collision.point, collision.normal, collisionRoot)) {
+          this.rig.update(deltaSeconds, { mode: 'perched', flapDemand: 0 });
+          return;
+        }
         // Stop and hold on to the building.
         this.startCling(collision.point, collision.normal, collisionRoot);
         this.rig.update(deltaSeconds, { mode: 'perched', flapDemand: 0 });
@@ -558,6 +565,25 @@ export class BirdController {
     this.flareTimer = 0;
     this.applyOrientation();
     this.rig.triggerFlap();
+  }
+
+  /** Bumped into something with ground close under the bump: stand on that ground, still facing the same way. */
+  private landAtFoot(point: Vector3, normal: Vector3, collisionRoot: Object3D | readonly Object3D[] | null): boolean {
+    const roots = !collisionRoot ? [] : Array.isArray(collisionRoot) ? [...collisionRoot] : [collisionRoot as Object3D];
+    const out = new Vector3(normal.x, 0, normal.z);
+    if (roots.length === 0 || out.lengthSq() < 1e-6) return false;
+    const probe = point.clone().addScaledVector(out.normalize(), 0.4);
+    probe.y += 0.2;
+    this.raycaster.set(probe, new Vector3(0, -1, 0));
+    this.raycaster.near = 0;
+    this.raycaster.far = FOOT_REACH + 0.2;
+    const hit = this.raycaster.intersectObjects(roots, true)[0];
+    const ground = hit?.face?.normal.clone().transformDirection(hit.object.matrixWorld);
+    if (!hit || !ground || ground.y < LANDING_NORMAL_Y) return false;
+    this.groundY = hit.point.y;
+    this.object.position.set(probe.x, this.groundY + BIRD_CLEARANCE * this.sizeScale, probe.z);
+    this.perch(ground);
+    return true;
   }
 
   /** Hold on to a wall at `point` (approximate), facing it, life-size. */

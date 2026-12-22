@@ -133,4 +133,20 @@ describe('clinging to and climbing building walls', () => {
     step(bird, roots, 1);
     expect(bird.object.position.y).toBeGreaterThan(0.6);
   });
+
+  it('comes down beside a bench or a low edge instead of hanging on at knee height', () => {
+    const geometry = new BoxGeometry(12, 0.9, 1);
+    const material = new MeshBasicMaterial();
+    resources.push(geometry, material);
+    const bench = new Mesh(geometry, material);
+    bench.position.set(0, 0.45, -20);
+    bench.updateMatrixWorld(true);
+    const bird = new BirdController();
+    bird.restoreSessionPose({ id: 'p', name: 'p', position: [0, 0.7, -18.6], quaternion: [0, 0, 0, 1], perched: false });
+    bird.setEnabled(true);
+    const roots = [bench, floor()];
+    step(bird, roots, 2);
+    expect(bird.isClinging).toBe(false);
+    expect(['PERCHED', 'WALKING']).toContain(bird.getTelemetry().state);
+  });
 });
