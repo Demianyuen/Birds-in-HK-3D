@@ -1,3 +1,4 @@
+import { onLanguage, phrase } from '../i18n';
 import type { StreetData } from '../game/streetData';
 
 /** Metres per pixel of the pre-drawn map, and how far it reaches from the centre of the region. */
@@ -36,7 +37,7 @@ export class RadarMap {
   public constructor() {
     this.element.className = 'radar-map';
     this.element.setAttribute('role', 'img');
-    this.element.setAttribute('aria-label', '附近地圖：中央是你，光點是其他小鳥，花是宏福苑');
+    onLanguage(() => this.element.setAttribute('aria-label', phrase('map.label')));
     this.element.append(this.canvas);
     this.context = this.canvas.getContext('2d');
   }
@@ -148,7 +149,7 @@ export class RadarMap {
     c.font = `600 ${Math.round(size * 0.075)}px system-ui, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('北', nx, ny);
+    c.fillText(phrase('map.north'), nx, ny);
 
     // You, in the middle, facing up.
     c.fillStyle = '#ffd79a';

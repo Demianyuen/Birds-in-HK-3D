@@ -1,3 +1,4 @@
+import { onLanguage, phrase } from '../i18n';
 import { CHAT_MAX } from './contentRules';
 
 /** A line stays over the bird for 15 seconds at most; a newer line replaces it at once. */
@@ -80,13 +81,15 @@ export class SpeechInput {
   ) {
     this.element.className = 'speech-compose';
     this.element.hidden = true;
-    this.element.setAttribute('aria-label', '說一句話');
     this.input.type = 'text';
     this.input.maxLength = CHAT_MAX;
     this.input.autocomplete = 'off';
     this.input.enterKeyHint = 'send';
-    this.input.placeholder = '說一句話… Enter 說出 · Esc 取消';
-    this.input.setAttribute('aria-label', '說一句話，按 Enter 說出，Esc 取消');
+    onLanguage(() => {
+      this.element.setAttribute('aria-label', phrase('talk.label'));
+      this.input.placeholder = phrase('talk.placeholder');
+      this.input.setAttribute('aria-label', phrase('talk.inputLabel'));
+    });
     this.element.append(this.input);
     this.element.addEventListener('submit', event => {
       event.preventDefault();

@@ -1,5 +1,6 @@
 import { nextSteerPace, readSteerPace } from '../game/steerPace';
 import { Vector3 } from 'three';
+import { message, onLanguage, phrase } from '../i18n';
 import type { BirdsInHkGame } from '../game/BirdsInHkGame';
 import type { WorldPlayer } from '../multiplayer/protocol';
 import { WORLD_PLAYER_LIMIT } from '../multiplayer/protocol';
@@ -82,7 +83,6 @@ export class OpenWorldPanel {
   public constructor(private readonly game: BirdsInHkGame) {
     this.element.className = 'open-world-panel';
     this.element.hidden = true;
-    this.element.setAttribute('aria-label', '一起在大埔上空');
 
     this.prompt.className = 'flower-prompt';
     this.prompt.setAttribute('role', 'status');
@@ -102,16 +102,19 @@ export class OpenWorldPanel {
     });
     this.speakButton.type = 'button';
     this.speakButton.className = 'speak-button';
-    this.speakButton.textContent = '說話';
-    this.speakButton.setAttribute('aria-label', '說話（Enter）');
     this.speakButton.addEventListener('click', () => this.openSpeech());
     this.shareButton.type = 'button';
     this.shareButton.className = 'speak-button share-button';
-    this.shareButton.textContent = '分享給朋友';
     this.shareButton.hidden = true;
     this.shareButton.addEventListener('click', () => void this.share());
 
-    if (!openWorldConfig()) this.status.textContent = '單人模式：尚未設定共享服務。';
+    onLanguage(() => {
+      this.element.setAttribute('aria-label', phrase('panel.label'));
+      this.speakButton.textContent = phrase('talk.button');
+      this.speakButton.setAttribute('aria-label', phrase('talk.buttonLabel'));
+      this.shareButton.textContent = phrase('share.button');
+      if (!openWorldConfig()) this.status.textContent = phrase('panel.alone');
+    });
   }
 
   /** Called once when the visitor starts flying. */
@@ -156,7 +159,7 @@ export class OpenWorldPanel {
   private async joinLiveWorld(visitor: Visitor): Promise<void> {
     const config = openWorldConfig();
     if (!config || this.liveWorld) return;
-    this.status.textContent = '正在連線…';
+    this.status.textContent = phrase('status.connecting');
     try {
       const self = { id: visitor.id, name: visitor.name, plumage: this.game.birdProfileId };
       const events = { onStatus: (status: LiveStatus) => this.showStatus(status), onChat: (line: ChatLine) => this.appendChat(line) };
@@ -173,7 +176,7 @@ export class OpenWorldPanel {
       this.liveWorld = live;
       live.connect();
     } catch {
-      this.status.textContent = '暫時未能連上共享天空，你仍然可以飛行和放花。';
+      this.status.textContent = phrase('status.unreachable');
     }
   }
 
@@ -226,7 +229,7 @@ export class OpenWorldPanel {
       this.danmakuTimer = 0;
       const own = readOwnWords();
       const pool = this.game.flowers.all
-        .map(flower => ({ id: flower.id, name: flower.name, body: flower.message || own[flower.id] || '' }))
+        .map(flower => ({ id: flower.id, name: shownName(flower.name), body: flower.message || own[flower.id] || '' }))
         .filter(line => line.body);
       this.danmaku.setPool(pool);
     }
@@ -297,7 +300,7 @@ export class OpenWorldPanel {
   public openSpeech(): void {
     if (!this.active || !this.card.hidden) return;
     if (this.quiet) {
-      this.showNotice('這段時間，大家安靜地留下花朵。', 4_000);
+      this.showNotice(phrase('talk.quiet'), 4_000);
       return;
     }
     this.speech.show();
@@ -311,7 +314,7 @@ export class OpenWorldPanel {
   private async say(text: string): Promise<void> {
     const checked = checkChat(text);
     if (!checked.ok) {
-      this.showNotice(rejectReasonText(checked.reason), 4_000);
+      this.showNotice(message(rejectReasonText(checked.reason)), 4_000);
       return;
     }
     this.bubbles.say('self', checked.text, performance.now());
@@ -324,11 +327,11 @@ export class OpenWorldPanel {
       });
       if (held && !this.heldNoticeShown) {
         this.heldNoticeShown = true;
-        this.showNotice('這句話現在只有你看到；管理員看過後，才會讓其他人看到。', 6_000);
+        this.showNotice(phrase('talk.held'), 6_000);
       }
     } catch (error) {
       this.bubbles.forget('self');
-      this.showNotice(error instanceof Error ? error.message : '訊息未能送出。', 5_000);
+      this.showNotice(error instanceof Error ? message(error.message) : phrase('talk.failed'), 5_000);
     }
   }
 
@@ -349,23 +352,23 @@ export class OpenWorldPanel {
 
   private setUpMusicButton(): void {
     const sync = (): void => {
-      this.musicButton.textContent = this.game.music.on ? '音樂：開' : '音樂：關';
+      this.musicButton.textContent = phrase(this.game.music.on ? 'music.on' : 'music.off');
       this.musicButton.setAttribute('aria-pressed', String(this.game.music.on));
     };
     const showPace = (): void => {
-      this.steerButton.textContent = this.steerPace.label;
+      this.steerButton.textContent = message(this.steerPace.label);
+      this.steerButton.title = phrase('steer.title');
       this.game.setSteerPace(this.steerPace.pace);
     };
     this.steerButton.type = 'button';
     this.steerButton.className = 'danmaku-toggle steer-toggle';
     this.steerButton.hidden = true;
-    this.steerButton.title = '轉向快慢';
     this.steerButton.addEventListener('click', () => {
       this.steerPace = nextSteerPace(this.steerPace);
       showPace();
       this.steerButton.blur();
     });
-    showPace();
+    onLanguage(showPace);
     this.musicButton.type = 'button';
     this.musicButton.className = 'danmaku-toggle music-toggle';
     this.musicButton.hidden = true;
@@ -373,7 +376,7 @@ export class OpenWorldPanel {
       this.game.music.setOn(!this.game.music.on);
       sync();
     });
-    sync();
+    onLanguage(sync);
   }
 
   /** Attach the floating prompt and button to the game container. */
@@ -390,8 +393,6 @@ export class OpenWorldPanel {
     // Only the box for words: no ready-made lines, no explanations.
     this.cardMessage.maxLength = MESSAGE_MAX;
     this.cardMessage.rows = 4;
-    this.cardMessage.placeholder = '寫給宏福苑的一句話';
-    this.cardMessage.setAttribute('aria-label', '想留下的話');
     const note = this.cardNote;
     note.className = 'flower-card-note';
     this.cardError.className = 'flower-card-error';
@@ -402,11 +403,15 @@ export class OpenWorldPanel {
     const confirm = document.createElement('button');
     confirm.type = 'submit';
     confirm.className = 'primary-button';
-    confirm.textContent = '放下';
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'secondary-button';
-    cancel.textContent = '取消';
+    onLanguage(() => {
+      this.cardMessage.placeholder = phrase('card.placeholder');
+      this.cardMessage.setAttribute('aria-label', phrase('card.wordsLabel'));
+      confirm.textContent = phrase('card.lay');
+      cancel.textContent = phrase('card.cancel');
+    });
     cancel.addEventListener('click', () => this.closeCard());
     actions.append(confirm, cancel);
     this.card.append(this.cardTitle, this.cardMessage, note, this.cardError, actions);
@@ -414,7 +419,7 @@ export class OpenWorldPanel {
       event.preventDefault();
       const checked = checkMessage(this.cardMessage.value);
       if (!checked.ok) {
-        this.cardError.textContent = rejectReasonText(checked.reason);
+        this.cardError.textContent = message(rejectReasonText(checked.reason));
         this.cardError.hidden = false;
         return;
       }
@@ -437,11 +442,11 @@ export class OpenWorldPanel {
     const visitor = this.visitor;
     const ground = this.game.birdGroundPoint;
     if (!visitor || visitor.placed || this.placing || !ground || !insideMemorialGround(ground.x, ground.z)) return;
-    this.cardTitle.textContent = `在這裡放下${FLOWER_LABELS[visitor.kind]}`;
+    this.cardTitle.textContent = phrase('card.title', { flower: message(FLOWER_LABELS[visitor.kind]) });
     this.cardMessage.value = visitor.message;
     // Said only when the flower cannot be shared at the moment.
     this.cardNote.hidden = Boolean(openWorldConfig());
-    this.cardNote.textContent = this.cardNote.hidden ? '' : '共享服務尚未開放：這朵花和留言暫時只保留在你的畫面上。';
+    this.cardNote.textContent = this.cardNote.hidden ? '' : phrase('card.localOnly');
     this.cardError.hidden = true;
     this.card.hidden = false;
     this.game.clearControls();
@@ -481,8 +486,8 @@ export class OpenWorldPanel {
     if (shared.length === 0) return;
     forgetOwnWords(shared.map(flower => flower.id));
     this.showNotice(shared.length === 1
-      ? `你之前留下的話，現在大家走近${FLOWER_LABELS[shared[0].kind]}都讀得到了。`
-      : `你之前留下的 ${shared.length} 句話，現在大家走近花旁都讀得到了。`, 9_000);
+      ? phrase('flower.sharedOne', { flower: message(FLOWER_LABELS[shared[0].kind]) })
+      : phrase('flower.sharedMany', { count: shared.length }), 9_000);
   }
 
   private updatePrompt(): void {
@@ -492,23 +497,23 @@ export class OpenWorldPanel {
     if (now < this.noticeUntil) {
       text = this.notice;
     } else if (this.visitor && !this.visitor.placed) {
-      const flower = FLOWER_LABELS[this.visitor.kind];
+      const flower = message(FLOWER_LABELS[this.visitor.kind]);
       const ground = this.game.birdGroundPoint;
       const bird = this.game.birdPosition;
       const away = Math.round(Math.hypot(bird.x - MEMORIAL_PLAZA.x, bird.z - MEMORIAL_PLAZA.z));
-      if (this.placing) text = `正在放下${flower}…`;
-      else if (!ground && insideMemorialGround(bird.x, bird.z)) text = `已到宏福苑。降落在屋苑地面，就可以放下${flower}。`;
-      else if (!ground) text = `帶著${flower}飛向遠處那道光柱——宏福苑在約 ${away} 米外。`;
+      if (this.placing) text = phrase('flower.laying', { flower });
+      else if (!ground && insideMemorialGround(bird.x, bird.z)) text = phrase('flower.arrived', { flower });
+      else if (!ground) text = phrase('flower.towards', { flower, away });
       else if (insideMemorialGround(ground.x, ground.z)) {
         text = '';
         canPlace = true;
       } else {
-        text = `宏福苑在約 ${away} 米外。飛過去，降落在屋苑地面就可以放下${flower}。`;
+        text = phrase('flower.away', { flower, away });
       }
-      this.placeButton.textContent = `放下${flower}（F）`;
+      this.placeButton.textContent = phrase('flower.button', { flower });
     }
     if (!text && !canPlace && !this.selectedFlower && this.game.flowers.nearest(this.game.birdPosition, FLOWER_HINT_RADIUS, 1, 8).length > 0) {
-      text = '點一下花朵，可以讀到留下的話。';
+      text = phrase('flower.read');
     }
     if (!this.card.hidden && !canPlace) this.card.hidden = true;
     this.prompt.textContent = text;
@@ -527,14 +532,14 @@ export class OpenWorldPanel {
     this.game.flowers.ceremony(flower);
     this.game.holdFlower(null);
     playLayingChime();
-    const label = FLOWER_LABELS[visitor.kind];
+    const label = message(FLOWER_LABELS[visitor.kind]);
     if (visitor.message) rememberOwnWords(localId, visitor.message);
     if (!openWorldConfig()) {
       saveLocalFlower({ ...flower, message: visitor.message });
       rememberFlowerTotal(this.game.flowers.count);
       visitor.placed = true;
       this.placing = false;
-      this.showNotice(`你在宏福苑放下了${label}。共享服務開放後，其他人才會看到；現在只保留在你的畫面。`, 10_000);
+      this.showNotice(phrase('flower.laidLocal', { flower: label }), 10_000);
       return;
     }
     try {
@@ -544,23 +549,23 @@ export class OpenWorldPanel {
       visitor.placed = true;
       this.offerShare(label);
       this.showNotice(placed.messageStatus === 'pending'
-        ? `你在宏福苑放下了${label}，所有人都看得到。你的話會在稍後和大家分享，過些時候回來看看。`
+        ? phrase('flower.laidPending', { flower: label })
         : placed.messageStatus === 'approved'
-          ? `你在宏福苑放下了${label}，你的話和花一起留在這裡，所有人走近都看得到。`
-          : `你在宏福苑放下了${label}，所有人都看得到。`, 10_000);
+          ? phrase('flower.laidWithWords', { flower: label })
+          : phrase('flower.laid', { flower: label }), 10_000);
     } catch (error) {
       if (error instanceof FlowerRefused) {
         // Not allowed (too many at once, outside the grounds): take it back and keep carrying it.
         this.game.flowers.remove(localId);
         this.game.holdFlower(visitor.kind);
-        this.showNotice(error.message, 6_000);
+        this.showNotice(message(error.message), 6_000);
       } else {
         // The service is unreachable: the flower stays where it was laid, and is sent on later.
         saveLocalFlower({ ...flower, message: visitor.message });
         if (visitor.message) rememberOwnWords(localId, visitor.message);
         rememberFlowerTotal(this.game.flowers.count);
         visitor.placed = true;
-        this.showNotice(`你在宏福苑放下了${label}。共享服務暫時未能連上，花會留在這裡，連上後其他人就會看到。`, 10_000);
+        this.showNotice(phrase('flower.laidOffline', { flower: label }), 10_000);
       }
     } finally {
       this.placing = false;
@@ -574,16 +579,16 @@ export class OpenWorldPanel {
 
   private async share(): Promise<void> {
     const url = 'https://birds-in-hk.org/';
-    const text = `我在宏福苑放下了${this.sharedKind || '一朵花'}。你也可以化身一隻小鳥，帶一朵花去。`;
+    const text = phrase('share.text', { flower: this.sharedKind || phrase('share.anyFlower') });
     try {
       if (navigator.share) {
         await navigator.share({ title: 'Birds in HK', text, url });
         return;
       }
       await navigator.clipboard.writeText(`${text}\n${url}`);
-      this.showNotice('連結已複製，可以貼給朋友。', 4_000);
+      this.showNotice(phrase('share.copied'), 4_000);
     } catch (error) {
-      if ((error as Error).name !== 'AbortError') this.showNotice(`可以把這個連結傳給朋友：${url}`, 8_000);
+      if ((error as Error).name !== 'AbortError') this.showNotice(phrase('share.link', { url }), 8_000);
     }
   }
 
@@ -601,19 +606,21 @@ export class OpenWorldPanel {
     if (selected && Math.hypot(selected.x - bird.x, selected.z - bird.z) > FLOWER_LABEL_KEEP) this.selectedFlower = null;
     else if (selected) {
       const flower = selected;
-      const title = flower.name ? `${flower.name} · ${FLOWER_LABELS[flower.kind]}` : `一朵${FLOWER_LABELS[flower.kind]}`;
+      const title = flower.name
+        ? `${shownName(flower.name)} · ${message(FLOWER_LABELS[flower.kind])}`
+        : phrase('flower.one', { flower: message(FLOWER_LABELS[flower.kind]) });
       const mine = !flower.message && own[flower.id];
       labels.push({
         id: `flower-${flower.id}`,
         title,
-        body: flower.message || (mine ? `${mine}\n（稍後和大家分享）` : '（沒有留下文字）'),
+        body: flower.message || (mine ? `${mine}\n${phrase('flower.sharedLater')}` : phrase('flower.noWords')),
         position: new Vector3(flower.x, this.game.flowers.displayY(flower) + 0.45, flower.z),
         tone: 'flower',
       });
     }
     const said = this.speech.open ? null : this.bubbles.textFor('self', now);
     if (said) {
-      labels.push({ id: 'speech-self', title: this.visitor?.name || '你', body: said, position: this.ownHead(), tone: 'speech' });
+      labels.push({ id: 'speech-self', title: this.visitor?.name || phrase('talk.you'), body: said, position: this.ownHead(), tone: 'speech' });
     }
     for (const remote of this.game.remoteBirdLabels) {
       if (remote.position.distanceTo(bird) > NAME_LABEL_RADIUS) continue;
@@ -621,7 +628,7 @@ export class OpenWorldPanel {
       const words = this.bubbles.textFor(remote.id, now);
       labels.push({
         id: `player-${remote.id}`,
-        title: remote.name || ANONYMOUS_NAME,
+        title: shownName(remote.name || ANONYMOUS_NAME),
         body: words ?? undefined,
         position: remote.position.clone().setY(remote.position.y + lift),
         tone: words ? 'speech' : 'player',
@@ -645,7 +652,7 @@ export class OpenWorldPanel {
   private showStatus(status: LiveStatus): void {
     this.status.textContent = status === 'online'
       ? this.nearbyText()
-      : status === 'connecting' ? '正在連線…' : '連線中斷，正在重試。';
+      : phrase(status === 'connecting' ? 'status.connecting' : 'status.retrying');
   }
 
   private showPeers(peers: readonly WorldPlayer[]): void {
@@ -661,10 +668,11 @@ export class OpenWorldPanel {
 
   private nearbyText(): string {
     const live = this.liveWorld;
-    if (!live || !live.homeZone) return '正在連線…';
+    if (!live || !live.homeZone) return phrase('status.connecting');
+    const zone = message(live.homeLabel);
     return live.nearbyCount > 1
-      ? `${live.homeLabel}此刻有 ${live.nearbyCount} 位同在。`
-      : `${live.homeLabel}此刻只有你。其他人來到時，你會看見他們。`;
+      ? phrase('status.together', { zone, count: live.nearbyCount })
+      : phrase('status.onlyYou', { zone });
   }
 
   /** A line said somewhere in the world: shown over the bird that said it, if that bird is in sight. */
@@ -674,11 +682,16 @@ export class OpenWorldPanel {
     const speaker = findSpeaker(line, birds);
     if (line.speaker?.startsWith('shared-')) {
       // Words a moderator has just shared: the bird that said them has flown on, so they drift past.
-      this.danmaku.push({ id: `said-${line.speaker}`, name: line.name, body: line.body });
+      this.danmaku.push({ id: `said-${line.speaker}`, name: shownName(line.name), body: line.body });
       return;
     }
     if (speaker) this.bubbles.say(speaker, line.body, performance.now());
   }
+}
+
+/** Names are shown as written; only the stand-in for "no name given" follows the language. */
+function shownName(name: string): string {
+  return name === ANONYMOUS_NAME ? message(ANONYMOUS_NAME) : name;
 }
 
 function readLocalFlowers(): MemorialFlower[] {

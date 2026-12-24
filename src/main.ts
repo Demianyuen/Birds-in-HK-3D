@@ -9,7 +9,8 @@ import { transitionFlow, type ScreenName } from './app/flow';
 import { captureRuntimeFrame, reportRuntimeEvent } from './app/runtimeEvidence';
 import { BirdsInHkGame, type GameTelemetry, type WorldPresentation } from './game/BirdsInHkGame';
 import type { FlightControl } from './game/BirdController';
-import { currentLang, initLanguage, message } from './i18n';
+import { currentLang, initLanguage, message, phrase } from './i18n';
+import { placeHeading } from './game/PlaceNames';
 import { fetchStats, type PublicStats } from './openWorld/flowerApi';
 import { reportProblem, setUpFeedback, watchScriptErrors } from './monitor';
 import { BIRD_ORDER, BIRD_PROFILES, getBirdProfile, type BirdProfileId } from './game/birdProfiles';
@@ -79,10 +80,11 @@ watchScriptErrors();
 setUpFeedback(() => visitorName.value.trim());
 if (!document.createElement('canvas').getContext('webgl2')) {
   reportProblem('webgl-missing');
+  initLanguage();
   const note = document.createElement('div');
   note.setAttribute('role', 'alert');
   note.style.cssText = 'position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:#0b141b;color:#e8efe9;font:16px/1.8 system-ui,sans-serif;text-align:center';
-  note.textContent = '這個瀏覽器暫時未能顯示立體畫面。請完全關閉瀏覽器後重新開啟，或改用另一個瀏覽器或裝置。';
+  note.textContent = phrase('view.unsupported');
   document.body.append(note);
   throw new Error('WebGL2 is not available');
 }
@@ -108,15 +110,16 @@ let placeBannerTimer = 0;
 game.onPlaceArrival = arrival => {
   const { place } = arrival;
   placeBanner.dataset.tone = place.tone;
-  placeCategory.textContent = place.category;
+  const heading = placeHeading(place, currentLang());
+  placeCategory.textContent = message(place.category);
   placeFirst.hidden = !arrival.firstVisit || place.tone === 'memorial';
-  placeTitle.textContent = place.title;
-  placeSubtitle.textContent = place.subtitle;
+  placeTitle.textContent = heading.title;
+  placeSubtitle.textContent = heading.subtitle;
   const memorialCourt = place.id === 'memorial:宏福苑';
   placeNote.hidden = !memorialCourt;
   const flowerCount = openWorld.flowerTotal;
   placeNote.textContent = memorialCourt
-    ? `${flowerCount > 0 ? `這裏已有 ${flowerCount} 朵花 · ` : ''}降落地面，按 F 放下一朵花`
+    ? `${flowerCount > 0 ? phrase('place.flowers', { count: flowerCount }) : ''}${phrase('place.land')}`
     : '';
   placeBanner.hidden = false;
   placeBanner.classList.remove('is-showing');

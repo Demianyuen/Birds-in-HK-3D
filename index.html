@@ -131,7 +131,7 @@
             <div id="progress-fill" class="progress-fill"></div>
           </div>
           <div class="loading-row">
-            <span id="loading-stage">啟動 3D 引擎</span>
+            <span id="loading-stage" data-i18n="loading.stage">啟動 3D 引擎</span>
             <strong id="loading-progress">0%</strong>
           </div>
           <p id="loading-detail" data-i18n="loading.detail">正在連接官方三維空間數據。</p>
@@ -150,7 +150,7 @@
         </div>
       </section>
 
-      <section id="game-hud" class="game-hud" aria-label="飛行儀表" hidden>
+      <section id="game-hud" class="game-hud" aria-label="飛行儀表" data-i18n-aria="hud.label" hidden>
         <div class="hud-brand">
           <strong>BIRDS IN HK</strong>
           <span id="flight-state">FLYING</span>
@@ -193,11 +193,11 @@
         <p id="google-maps-status" class="google-maps-status"></p>
       </aside>
 
-      <div id="controls-hint" class="controls-hint" hidden>
+      <div id="controls-hint" class="controls-hint" data-i18n-rich="hint.controls" hidden>
         <span>游標指向</span> 轉向 · <span>點一下畫面</span> 鎖定滑鼠（Esc 釋放）· <span>WASD</span> 方向 · <span>Shift</span> 加速 · <span>Space</span> 拍翼／離牆 · 落地後 <span>W / S</span> 行走 · 停下時<span>移動滑鼠</span>環顧四周 · 撞牆後 <span>W / S</span> 攀爬 · <span>F</span> 放花 · <span>Enter</span> 說話
       </div>
       <div id="place-banner" class="place-banner" role="status" aria-live="polite" hidden>
-        <p class="place-banner-tag"><span id="place-category"></span><span id="place-first" class="place-first" hidden>新發現</span></p>
+        <p class="place-banner-tag"><span id="place-category"></span><span id="place-first" class="place-first" data-i18n="place.new" hidden>新發現</span></p>
         <h2 id="place-title"></h2>
         <p id="place-subtitle" class="place-subtitle"></p>
         <p id="place-note" class="place-note" hidden></p>

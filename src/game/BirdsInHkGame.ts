@@ -42,6 +42,7 @@ import { stylizedGroundUniforms } from './StylizedGround';
 import { DynamicResolution } from './DynamicResolution';
 import { LIGHTER_KEY, deviceTier } from './deviceTier';
 import { QUALITY_LEVELS, QualityLadder } from './QualityLadder';
+import { phrase } from '../i18n';
 import { reportProblem } from '../monitor';
 import { nearCourt } from './nearCourt';
 import { BuildingMask } from './BuildingMask';
@@ -482,11 +483,11 @@ export class BirdsInHkGame {
     note.setAttribute('role', 'status');
     note.style.cssText = 'position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:#0b141b;color:#e8efe9;font:16px/1.7 system-ui,sans-serif;text-align:center';
     if (tries <= 2) {
-      note.textContent = '畫面中斷了，正在以較輕的畫質重新載入……';
+      note.textContent = phrase('view.reloading');
       document.body.append(note);
       window.setTimeout(() => window.location.reload(), 1_400);
     } else {
-      note.textContent = '這部裝置的顯示卡暫時負荷不了這個地方。可以關掉其他分頁或程式後重新整理，或改用另一部裝置。';
+      note.textContent = phrase('view.tooHeavy');
       document.body.append(note);
     }
   }

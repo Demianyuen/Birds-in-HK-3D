@@ -932,5 +932,9 @@ body:not([data-tools]) .game-hud dl > div:last-child { display: none; }
 
 /* Slower or quicker steering, at the end of the row of small buttons. */
 .steer-toggle { right: 280px; }
-@media (max-width: 720px) { .steer-toggle { right: auto; left: 16px; } }
+@media (max-width: 720px) {
+  .steer-toggle { right: auto; left: 16px; }
+  /* English labels are wider: on a phone this one stands just above the row. */
+  html[lang="en"] .steer-toggle { bottom: calc(70px + env(safe-area-inset-bottom)); }
+}
 @media (min-width: 721px) and (max-width: 1240px) { .controls-hint { display: none; } }

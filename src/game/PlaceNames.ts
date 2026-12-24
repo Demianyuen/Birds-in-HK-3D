@@ -115,6 +115,17 @@ export function placeLabels(properties: Properties): { title: string; subtitle: 
   return { title, subtitle };
 }
 
+/**
+ * The two lines of the arrival banner. In English the English name comes first and the Chinese
+ * name stands underneath; a place with only one name keeps it.
+ */
+export function placeHeading(place: Pick<PlaceName, 'title' | 'subtitle'>, lang: 'zh' | 'en'): { title: string; subtitle: string } {
+  const { title, subtitle } = place;
+  if (lang === 'zh' || !subtitle) return { title, subtitle };
+  const block = /^宏福苑 ([A-H]) 座$/.exec(subtitle);
+  return { title: block ? `Block ${block[1]}, Wang Fuk Court` : subtitle, subtitle: title };
+}
+
 export interface TileFrame {
   tileX: number;
   tileY: number;

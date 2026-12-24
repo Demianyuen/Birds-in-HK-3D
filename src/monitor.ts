@@ -1,3 +1,5 @@
+import { message, phrase } from './i18n';
+
 /**
  * What the moderator sees in 運作狀況 and 意見: problems visitors' browsers run into, and words
  * visitors choose to send. A report carries the kind of device and browser only, never a name,
@@ -75,16 +77,16 @@ export function setUpFeedback(currentName: () => string): void {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    if (!text.value.trim()) { status.textContent = '請先寫下你的意見。'; return; }
+    if (!text.value.trim()) { status.textContent = phrase('feedback.empty'); return; }
     submit.disabled = true;
-    status.textContent = '送出中…';
+    status.textContent = phrase('feedback.sending');
     try {
       await sendFeedback(currentName(), text.value);
       text.value = '';
-      status.textContent = '謝謝你，已經收到。';
+      status.textContent = phrase('feedback.thanks');
       window.setTimeout(() => dialog.close(), 1_600);
     } catch (error) {
-      status.textContent = (error as Error).message;
+      status.textContent = message((error as Error).message);
       submit.disabled = false;
     }
   });

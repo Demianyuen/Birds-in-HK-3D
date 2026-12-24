@@ -1,3 +1,4 @@
+import { onLanguage, phrase } from '../i18n';
 import type { FlightControl } from './BirdController';
 
 interface FlightInput {
@@ -49,7 +50,6 @@ export class TouchFlightControls {
   constructor(private readonly game: FlightInput) {
     this.element.className = 'touch-flight';
     this.element.setAttribute('role', 'group');
-    this.element.setAttribute('aria-label', '觸控飛行');
     this.element.hidden = true;
 
     this.stick.className = 'touch-stick';
@@ -58,13 +58,16 @@ export class TouchFlightControls {
     this.stick.append(this.knob);
 
     this.hint.className = 'touch-hint';
-    this.hint.textContent = '拖曳畫面轉向 · 點一下拍翼';
 
     const flap = document.createElement('button');
     flap.type = 'button';
     flap.className = 'touch-flap';
-    flap.textContent = '拍翼';
-    flap.setAttribute('aria-label', '拍翼（按住連續拍）');
+    onLanguage(() => {
+      this.element.setAttribute('aria-label', phrase('touch.label'));
+      this.hint.textContent = phrase('touch.hint');
+      flap.textContent = phrase('touch.flap');
+      flap.setAttribute('aria-label', phrase('touch.flapLabel'));
+    });
     flap.addEventListener('pointerdown', event => {
       event.preventDefault();
       this.lastTouchAt = performance.now();

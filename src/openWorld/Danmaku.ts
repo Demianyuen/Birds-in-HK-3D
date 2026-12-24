@@ -1,3 +1,5 @@
+import { onLanguage, phrase } from '../i18n';
+
 /**
  * Words left at the memorial drifting slowly across the view, quietly, one at
  * a time — like danmaku, but soft: small, translucent, never over the centre,
@@ -43,7 +45,7 @@ export class Danmaku {
       if (!this.enabled) this.clearScreen();
       this.syncToggle();
     });
-    this.syncToggle();
+    onLanguage(() => this.syncToggle());
   }
 
   public get toggleButton(): HTMLButtonElement {
@@ -111,7 +113,7 @@ export class Danmaku {
   }
 
   private syncToggle(): void {
-    this.toggle.textContent = this.enabled ? '留言飄過：開' : '留言飄過：關';
+    this.toggle.textContent = phrase(this.enabled ? 'words.on' : 'words.off');
     this.toggle.setAttribute('aria-pressed', String(this.enabled));
   }
 }
