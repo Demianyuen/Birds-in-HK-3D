@@ -41,6 +41,8 @@ const NAME_LABEL_RADIUS = 160;
  * The open-world memorial layer in the game: the visitor's flower, everyone's
  * flowers, other birds with their names, and the shared chat.
  */
+const TOUCH_ONLY = globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
+
 export class OpenWorldPanel {
   public readonly element = document.createElement('section');
   public readonly labels = new WorldLabels();
@@ -510,7 +512,9 @@ export class OpenWorldPanel {
       } else {
         text = phrase('flower.away', { flower, away });
       }
-      this.placeButton.textContent = phrase('flower.button', { flower });
+      // A phone has no F key to press.
+      const label = phrase('flower.button', { flower });
+      this.placeButton.textContent = TOUCH_ONLY ? label.replace(/\s*[（(]F[)）]$/, '') : label;
     }
     if (!text && !canPlace && !this.selectedFlower && this.game.flowers.nearest(this.game.birdPosition, FLOWER_HINT_RADIUS, 1, 8).length > 0) {
       text = phrase('flower.read');
