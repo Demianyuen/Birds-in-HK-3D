@@ -16,7 +16,7 @@ describe('bird collision and perching', () => {
     const bird = new BirdController();
     bird.setEnabled(true);
     bird.setControl(control, true);
-    for (let index = 0; index < 12; index++) bird.update(0.05, null);
+    for (let index = 0; index < 28; index++) bird.update(0.05, null);
     expect(Math.sign(bird.object.position.x)).toBe(xSign);
     expect(bird.object.position.z).toBeLessThan(320);
     expect(bird.getTelemetry().heading).toBe(heading);

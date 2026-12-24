@@ -609,6 +609,10 @@ export class BirdsInHkGame {
     this.bird.setSteerAxes(0, 0);
   }
 
+  public setSteerPace(pace: number): void {
+    this.bird.setSteerPace(pace);
+  }
+
   public steer(deltaX: number, deltaY: number): void {
     this.bird.steer(deltaX, deltaY);
   }

@@ -84,9 +84,9 @@ describe('looking around while standing still', () => {
     const bird = new BirdController();
     bird.setEnabled(true);
     const yaw = bird.getTelemetry().heading;
-    bird.steer(200, 0);
+    bird.steer(500, 0);
     expect(bird.lookingAround).toBe(false);
-    bird.update(1 / 30, null);
+    for (let frame = 0; frame < 40; frame += 1) bird.update(1 / 30, null);
     expect(bird.getTelemetry().heading).not.toEqual(yaw);
   });
 });

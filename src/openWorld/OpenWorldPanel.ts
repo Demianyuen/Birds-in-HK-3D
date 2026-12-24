@@ -1,3 +1,4 @@
+import { nextSteerPace, readSteerPace } from '../game/steerPace';
 import { Vector3 } from 'three';
 import type { BirdsInHkGame } from '../game/BirdsInHkGame';
 import type { WorldPlayer } from '../multiplayer/protocol';
@@ -178,6 +179,8 @@ export class OpenWorldPanel {
 
   private liveWorld: SkyLink | null = null;
   private readonly musicButton = document.createElement('button');
+  private readonly steerButton = document.createElement('button');
+  private steerPace = readSteerPace();
   /** The moderator's quiet switch: no lines over the birds, no shared words, for now. */
   private quiet = false;
   private shown = false;
@@ -187,6 +190,7 @@ export class OpenWorldPanel {
     this.labels.element.hidden = !visible;
     this.danmaku.setVisible(visible);
     this.musicButton.hidden = !visible;
+    this.steerButton.hidden = !visible;
     this.shown = visible;
     this.speakButton.hidden = !visible || this.quiet;
     this.radar.setVisible(visible);
@@ -334,6 +338,7 @@ export class OpenWorldPanel {
     this.danmaku.element.remove();
     this.danmaku.toggleButton.remove();
     this.musicButton.remove();
+    this.steerButton.remove();
     this.element.remove();
     this.speech.element.remove();
     this.speakButton.remove();
@@ -347,6 +352,20 @@ export class OpenWorldPanel {
       this.musicButton.textContent = this.game.music.on ? '音樂：開' : '音樂：關';
       this.musicButton.setAttribute('aria-pressed', String(this.game.music.on));
     };
+    const showPace = (): void => {
+      this.steerButton.textContent = this.steerPace.label;
+      this.game.setSteerPace(this.steerPace.pace);
+    };
+    this.steerButton.type = 'button';
+    this.steerButton.className = 'danmaku-toggle steer-toggle';
+    this.steerButton.hidden = true;
+    this.steerButton.title = '轉向快慢';
+    this.steerButton.addEventListener('click', () => {
+      this.steerPace = nextSteerPace(this.steerPace);
+      showPace();
+      this.steerButton.blur();
+    });
+    showPace();
     this.musicButton.type = 'button';
     this.musicButton.className = 'danmaku-toggle music-toggle';
     this.musicButton.hidden = true;
@@ -360,7 +379,7 @@ export class OpenWorldPanel {
   /** Attach the floating prompt and button to the game container. */
   public mount(container: HTMLElement): void {
     this.setUpMusicButton();
-    container.append(this.labels.element, this.danmaku.element, this.danmaku.toggleButton, this.musicButton, this.prompt, this.placeButton, this.card, this.element, this.speakButton, this.shareButton, this.speech.element, this.radar.element);
+    container.append(this.labels.element, this.danmaku.element, this.danmaku.toggleButton, this.musicButton, this.steerButton, this.prompt, this.placeButton, this.card, this.element, this.speakButton, this.shareButton, this.speech.element, this.radar.element);
   }
 
   private buildCard(): void {

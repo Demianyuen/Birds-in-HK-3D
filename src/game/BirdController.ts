@@ -57,6 +57,15 @@ const CLIMB_FAST = 2.0;
 /** Hitting a wall more head-on than this (cosine) makes the bird cling to it. */
 const CLING_HEAD_ON = 0.5;
 /** Surfaces steeper than this (|normal.y|) count as walls to cling to. */
+/** Share of a bird's own turning rate used in the air: about 40 degrees a second at full deflection. */
+const TURN_SHARE = 0.6;
+/** Steepest change of climb or dive (rad/s) at full deflection. */
+const PITCH_RATE = 0.42;
+/** How quickly a turn builds and dies away (per second): a bird leans in, it does not snap round. */
+const TURN_EASE = 3;
+const TURN_SETTLE = 5;
+/** Share of a locked mouse's movement still to come that is flown each second. */
+const MOUSE_EASE = 5;
 const CLING_MAX_NORMAL_Y = 0.45;
 /** Bumping into something this near the ground (m) lands the bird beside it instead of holding on. */
 const FOOT_REACH = 2.6;
@@ -131,6 +140,13 @@ export class BirdController {
   private pointerLocked = false;
   /** Continuous steering from the cursor's offset from screen centre (−1…1 each). */
   private readonly steerAxes = { x: 0, y: 0 };
+  /** Turning and climbing rates now (rad/s), eased towards what the visitor asks for. */
+  private yawRate = 0;
+  private pitchRate = 0;
+  /** Locked-mouse movement not flown yet (rad). */
+  private readonly mouseBacklog = { yaw: 0, pitch: 0 };
+  /** Visitor's choice of slower or quicker steering (1 = standard). */
+  private steerPace = 1;
   /** Seconds since the last wall bump; drives camera shake. */
   public bumpAge = 10;
   private flightRadiusMetres = Number.POSITIVE_INFINITY;
@@ -228,10 +244,27 @@ export class BirdController {
       this.lookPitch = MathUtils.clamp(this.lookPitch - deltaY * 0.003, LOOK_PITCH_MIN, LOOK_PITCH_MAX);
       return;
     }
-    this.yaw -= deltaX * 0.0022;
-    this.pitch = MathUtils.clamp(this.pitch - deltaY * 0.0018, -0.65, 0.58);
+    // Flown over the next moments (updateMouse), so a flick of the wrist becomes a turn, not a jump.
+    this.mouseBacklog.yaw = MathUtils.clamp(this.mouseBacklog.yaw - deltaX * 0.0014 * this.steerPace, -0.9, 0.9);
+    this.mouseBacklog.pitch = MathUtils.clamp(this.mouseBacklog.pitch - deltaY * 0.0011 * this.steerPace, -0.6, 0.6);
     this.lastMouseSteer = this.clockSeconds;
-    this.targetRoll = MathUtils.clamp(-deltaX * 0.012, -0.62, 0.62);
+  }
+
+  /** 1 is standard; below it steering is slower and softer, above it quicker. */
+  public setSteerPace(pace: number): void {
+    this.steerPace = MathUtils.clamp(pace, 0.3, 2);
+  }
+
+  private updateMouse(deltaSeconds: number): void {
+    const share = 1 - Math.exp(-MOUSE_EASE * deltaSeconds);
+    const turn = this.mouseBacklog.yaw * share;
+    const climb = this.mouseBacklog.pitch * share;
+    this.mouseBacklog.yaw -= turn;
+    this.mouseBacklog.pitch -= climb;
+    this.yaw += turn;
+    if (this.perched) return;
+    this.pitch = MathUtils.clamp(this.pitch + climb, -0.65, 0.58);
+    if (Math.abs(this.mouseBacklog.yaw) > 0.004) this.targetRoll = MathUtils.clamp(this.mouseBacklog.yaw * 1.6, -0.5, 0.5);
   }
 
   /**
@@ -340,21 +373,23 @@ export class BirdController {
       const yawDirection = Number(this.controls.yawLeft) - Number(this.controls.yawRight);
       const pitchDirection = Number(this.controls.pitchUp) - Number(this.controls.pitchDown);
       const speedDirection = Number(this.controls.accelerate) - Number(this.controls.decelerate);
-      // Perched birds shuffle round on the spot more slowly than they bank in the air.
-      this.yaw += yawDirection * this.flightProfile.turnRate * (this.perched ? 0.8 : 1) * deltaSeconds;
-      // Cursor steering: hold the pointer to one side to keep turning.
+      this.updateMouse(deltaSeconds);
+      // Keys, the finger's drag and the free cursor all ask for a turning rate; the bird eases into it.
       // (Standing still, the cursor looks around instead of turning the bird.)
-      if (!this.lookingAround) this.yaw -= this.steerAxes.x * this.flightProfile.turnRate * 1.15 * deltaSeconds;
-      if (!this.perched && this.steerAxes.x !== 0) {
-        this.targetRoll = MathUtils.clamp(this.targetRoll - this.steerAxes.x * 0.5, -0.62, 0.62);
-      }
-      if (!this.perched && this.steerAxes.y !== 0) {
-        this.pitch = MathUtils.clamp(this.pitch - this.steerAxes.y * 0.8 * deltaSeconds, -0.65, 0.58);
-        this.lastMouseSteer = this.clockSeconds;
-      }
+      const steerX = this.lookingAround ? 0 : this.steerAxes.x;
+      const steerY = this.perched ? 0 : this.steerAxes.y;
+      const share = this.perched ? 0.8 : TURN_SHARE * this.steerPace;
+      const wantedYaw = MathUtils.clamp(yawDirection - steerX, -1, 1) * this.flightProfile.turnRate * share;
+      const wantedPitch = this.perched ? 0 : MathUtils.clamp(pitchDirection - steerY, -1, 1) * PITCH_RATE * this.steerPace;
+      this.yawRate += (wantedYaw - this.yawRate) * (1 - Math.exp(-(this.perched ? 10 : wantedYaw === 0 ? TURN_SETTLE : TURN_EASE) * deltaSeconds));
+      this.pitchRate += (wantedPitch - this.pitchRate) * (1 - Math.exp(-(wantedPitch === 0 ? TURN_SETTLE : TURN_EASE) * deltaSeconds));
+      this.yaw += this.yawRate * deltaSeconds;
+      if (!this.perched && steerY !== 0) this.lastMouseSteer = this.clockSeconds;
       if (!this.perched) {
-        this.pitch = MathUtils.clamp(this.pitch + pitchDirection * 0.72 * deltaSeconds, -0.65, 0.58);
-        this.targetRoll = MathUtils.clamp(this.targetRoll + yawDirection * 0.85, -0.62, 0.62);
+        this.pitch = MathUtils.clamp(this.pitch + this.pitchRate * deltaSeconds, -0.65, 0.58);
+        // Leans as far as it is turning.
+        const lean = this.yawRate / (this.flightProfile.turnRate * TURN_SHARE);
+        if (Math.abs(lean) > 0.02) this.targetRoll = MathUtils.clamp(lean * 0.5, -0.55, 0.55);
         // Speeding up or slowing down takes a moment, in proportion to the bird's own pace.
         this.speed += speedDirection * this.flightProfile.cruiseSpeed * 0.8 * deltaSeconds;
         if (speedDirection === 0 && this.flareTimer <= 0) {

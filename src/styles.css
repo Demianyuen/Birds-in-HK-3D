@@ -910,7 +910,7 @@ body:not([data-tools]) .game-hud dl > div:last-child { display: none; }
 /* Keys along the bottom: kept between the status line on the left and the small buttons on the
    right (two lines if need be), with the flower button and its words standing above them. */
 @media (min-width: 721px) {
-  .controls-hint { max-width: calc(100vw - 640px); }
+  .controls-hint { max-width: calc(100vw - 800px); }
   .flower-place-button { bottom: 80px; }
   .flower-prompt { bottom: 136px; }
 }
@@ -929,3 +929,8 @@ body:not([data-tools]) .game-hud dl > div:last-child { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .touch-hint { bottom: calc(268px + env(safe-area-inset-bottom)); }
 }
+
+/* Slower or quicker steering, at the end of the row of small buttons. */
+.steer-toggle { right: 280px; }
+@media (max-width: 720px) { .steer-toggle { right: auto; left: 16px; } }
+@media (min-width: 721px) and (max-width: 1240px) { .controls-hint { display: none; } }
