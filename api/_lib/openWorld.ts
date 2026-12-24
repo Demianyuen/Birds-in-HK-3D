@@ -148,3 +148,17 @@ export function requireModerator(req: IncomingMessage): void {
 export function isoSecondsAgo(seconds: number): string {
   return new Date(Date.now() - seconds * 1_000).toISOString();
 }
+
+const ROWS_PER_PAGE = 1_000;
+
+/** Every row a query matches, up to `most`: the database hands out at most 1,000 at a time. The query must have a steady order. */
+export async function readAll<Row>(config: ReturnType<typeof supabaseConfig>, query: string, most: number): Promise<Row[]> {
+  const all: Row[] = [];
+  while (all.length < most) {
+    const response = await rest(config, `${query}&limit=${Math.min(ROWS_PER_PAGE, most - all.length)}&offset=${all.length}`);
+    const rows = await response.json() as Row[];
+    all.push(...rows);
+    if (rows.length < ROWS_PER_PAGE) break;
+  }
+  return all;
+}

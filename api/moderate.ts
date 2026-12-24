@@ -10,6 +10,7 @@ import {
   checkModeratorPassword,
   countRows,
   isoSecondsAgo,
+  readAll,
   readJson,
   requireModerator,
   rest,
@@ -111,8 +112,7 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       return;
     }
     if (action === 'gather-flowers') {
-      const response = await rest(config, 'memorial_flowers?select=id,x,z&order=created_at.desc&limit=5000');
-      const moves = flowersToGather((await response.json()) as FlowerSpot[]);
+      const moves = flowersToGather(await readAll<FlowerSpot>(config, 'memorial_flowers?select=id,x,z&order=created_at.desc,id.desc', 10_000));
       if (body.move === true) {
         for (let start = 0; start < moves.length; start += 20) {
           await Promise.all(moves.slice(start, start + 20).map(move => rest(

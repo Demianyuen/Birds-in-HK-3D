@@ -147,7 +147,8 @@ export class OpenWorldPanel {
           moveOwnWords(flower.id, placed.flower.id);
           forgetLocalFlower(flower.id);
         } catch (error) {
-          if (error instanceof FlowerRefused) forgetLocalFlower(flower.id);
+          // "Too many just now" is not a refusal of this flower: it waits its turn.
+          if (error instanceof FlowerRefused && error.status !== 429) forgetLocalFlower(flower.id);
           else return; // still unreachable: try again later
         }
       }

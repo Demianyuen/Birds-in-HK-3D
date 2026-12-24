@@ -11,6 +11,7 @@ import {
   ApiError,
   countRows,
   isoSecondsAgo,
+  readAll,
   readJson,
   rest,
   senderHash,
@@ -26,6 +27,7 @@ import { readQuiet } from './_lib/quiet.js';
 const PER_SENDER_LIMIT = 3;
 const SITE_LIMIT = 300;
 const WINDOW_SECONDS = 600;
+const MOST_FLOWERS = 10_000;
 
 /**
  * GET  /api/flowers → every visible flower (approved messages only).
@@ -38,11 +40,11 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
     if (req.method === 'GET') {
       // Read with the service role (the table itself is closed to visitors) and pass on only
       // what the public may see: visible flowers, and words only once they are approved.
-      const response = await rest(
+      const rows = await readAll<Record<string, unknown>>(
         config,
-        'memorial_flowers?select=id,created_at,name,message,message_status,kind,x,y,z,sender_hash&hidden=eq.false&order=created_at.desc&limit=3000',
+        'memorial_flowers?select=id,created_at,name,message,message_status,kind,x,y,z,sender_hash&hidden=eq.false&order=created_at.desc,id.desc',
+        MOST_FLOWERS,
       );
-      const rows = (await response.json()) as Array<Record<string, unknown>>;
       // The quiet switch holds every word back; the flowers stay.
       const quiet = await readQuiet(config);
       const flowers = rows.map(row => ({
