@@ -132,6 +132,8 @@ game.onPlaceArrival = arrival => {
   }, 5_400);
   reportRuntimeEvent('place.arrival', { id: place.id, tone: place.tone, firstVisit: arrival.firstVisit });
 };
+/** The click a browser makes after the tap that got up must not also open a flower. */
+let stoodUpAt = -Infinity;
 let lastFrameTime = performance.now();
 // Every visit starts with an empty name, also when the browser brings the page back from its cache.
 forgetName();
@@ -151,7 +153,15 @@ function showVisitorCount(): void {
   visitorCount.hidden = false;
 }
 void fetchStats().then(stats => { lastStats = stats; showVisitorCount(); }).catch(() => undefined);
-const touchControls = new TouchFlightControls(game);
+// While sitting by the water a finger only looks around; a tap (or the wing button) gets up.
+const touchControls = new TouchFlightControls({
+  setControl: (control, pressed) => { if (!game.sitting) game.setControl(control, pressed); },
+  setSteerAxes: (x, y) => game.setSteerAxes(x, y),
+  flap: () => {
+    if (game.sitting) stoodUpAt = performance.now();
+    game.flap();
+  },
+});
 app.append(touchControls.element);
 touchControls.attach(canvas);
 document.querySelector('.heritage-evidence')?.append(createHeritageDiagram());
@@ -249,7 +259,11 @@ googleMapsCloseButton.addEventListener('click', closeGoogleMapsContext);
 googleMapsButton.hidden = !googleMapsConfigured;
 
 canvas.addEventListener('click', event => {
-  if (currentScreen !== 'game') return;
+  if (currentScreen !== 'game' || performance.now() - stoodUpAt < 500) return;
+  if (game.sitting) {
+    game.standUp();
+    return;
+  }
   // A click on a flower opens its words; with the pointer locked, the flower at the centre of the view.
   const locked = document.pointerLockElement === canvas;
   if (openWorld.pickFlowerAt(locked ? window.innerWidth / 2 : event.clientX, locked ? window.innerHeight / 2 : event.clientY)) return;
@@ -301,6 +315,16 @@ window.addEventListener('keydown', event => {
   if (event.code === 'Space') {
     event.preventDefault();
     game.flap();
+    return;
+  }
+  if (event.code === 'Escape' && game.sitting) {
+    game.standUp();
+    return;
+  }
+  if (event.code === 'KeyC') {
+    event.preventDefault();
+    if (game.sitting) game.standUp();
+    else openWorld.trySit();
     return;
   }
   if (event.code === 'KeyF') {

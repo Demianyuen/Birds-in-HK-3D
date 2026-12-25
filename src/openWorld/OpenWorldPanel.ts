@@ -65,6 +65,10 @@ export class OpenWorldPanel {
   private readonly speakButton = document.createElement('button');
   /** After laying a flower: pass the place on to someone else (the phone's own share sheet, or the link copied). */
   private readonly shareButton = document.createElement('button');
+  /** By the still water: sit down for a while. No task, no count, no clock. */
+  private readonly sitButton = document.createElement('button');
+  private readonly sitLine = document.createElement('p');
+  private sitLineTimer = 0;
   private sharedKind = '';
   private readonly bubbles = new SpeechBubbles();
   /** Round map in the corner that turns with the bird. */
@@ -110,12 +114,20 @@ export class OpenWorldPanel {
     this.shareButton.className = 'speak-button share-button';
     this.shareButton.hidden = true;
     this.shareButton.addEventListener('click', () => void this.share());
+    this.sitButton.type = 'button';
+    this.sitButton.className = 'sit-button';
+    this.sitButton.hidden = true;
+    this.sitButton.addEventListener('click', () => this.trySit());
+    this.sitLine.className = 'sit-line';
+    this.sitLine.setAttribute('role', 'status');
+    game.onSitting = sitting => this.showSitting(sitting);
 
     onLanguage(() => {
       this.element.setAttribute('aria-label', phrase('panel.label'));
       this.speakButton.textContent = phrase('talk.button');
       this.speakButton.setAttribute('aria-label', phrase('talk.buttonLabel'));
       this.shareButton.textContent = phrase('share.button');
+      this.sitButton.textContent = phrase(TOUCH_ONLY ? 'sit.buttonTouch' : 'sit.button');
       if (!openWorldConfig()) this.status.textContent = phrase('panel.alone');
     });
   }
@@ -205,6 +217,8 @@ export class OpenWorldPanel {
       this.speech.close();
       this.prompt.hidden = true;
       this.placeButton.hidden = true;
+      this.sitButton.hidden = true;
+      this.game.standUp();
       this.card.hidden = true;
     }
   }
@@ -295,14 +309,34 @@ export class OpenWorldPanel {
     return false;
   }
 
+  /** C key, or the button by the water. */
+  public trySit(): void {
+    if (!this.active || !this.card.hidden || this.speech.open) return;
+    this.game.sit();
+  }
+
+  private showSitting(sitting: boolean): void {
+    window.clearTimeout(this.sitLineTimer);
+    this.selectedFlower = null;
+    document.body.classList.toggle('sitting', sitting);
+    this.sitLine.classList.toggle('is-showing', sitting);
+    this.sitLine.textContent = sitting ? phrase(TOUCH_ONLY ? 'sit.lineTouch' : 'sit.line') : '';
+    if (!sitting) return;
+    // Keys go to the view again, not to the button just pressed.
+    this.sitButton.blur();
+    this.sitLineTimer = window.setTimeout(() => this.sitLine.classList.remove('is-showing'), 9_000);
+  }
+
   /** F key. */
   public tryLayFlower(): void {
+    this.game.standUp();
     this.openCard();
   }
 
   /** Enter key (or the 說話 button): open the line to say something. */
   public openSpeech(): void {
     if (!this.active || !this.card.hidden) return;
+    this.game.standUp();
     if (this.quiet) {
       this.showNotice(phrase('talk.quiet'), 4_000);
       return;
@@ -386,7 +420,7 @@ export class OpenWorldPanel {
   /** Attach the floating prompt and button to the game container. */
   public mount(container: HTMLElement): void {
     this.setUpMusicButton();
-    container.append(this.labels.element, this.danmaku.element, this.danmaku.toggleButton, this.musicButton, this.steerButton, this.prompt, this.placeButton, this.card, this.element, this.speakButton, this.shareButton, this.speech.element, this.radar.element);
+    container.append(this.labels.element, this.danmaku.element, this.danmaku.toggleButton, this.musicButton, this.steerButton, this.prompt, this.placeButton, this.sitButton, this.sitLine, this.card, this.element, this.speakButton, this.shareButton, this.speech.element, this.radar.element);
   }
 
   private buildCard(): void {
@@ -525,6 +559,8 @@ export class OpenWorldPanel {
     this.prompt.textContent = text;
     this.prompt.hidden = !text || !this.card.hidden;
     this.placeButton.hidden = !canPlace || !this.card.hidden;
+    this.sitButton.hidden = !this.game.canSit || !this.card.hidden || this.speech.open || this.placing;
+    this.sitButton.classList.toggle('above-flower', !this.placeButton.hidden);
   }
 
   private async layFlower(): Promise<void> {

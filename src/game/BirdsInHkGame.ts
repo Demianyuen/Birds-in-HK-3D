@@ -48,6 +48,7 @@ import { phrase } from '../i18n';
 import { reportProblem } from '../monitor';
 import { nearCourt, STYLISED_OVERLAP } from './nearCourt';
 import { courtAir } from './courtAir';
+import { besideWater, SeatedCamera } from './stillMoment';
 import { BuildingMask } from './BuildingMask';
 import { MEMORIAL_CENTRE } from '../openWorld/contentRules';
 import { AmbientMusic } from './AmbientMusic';
@@ -153,6 +154,9 @@ export class BirdsInHkGame {
     minimum: deviceTier().phone ? 0.6 : 0.65,
   });
   private frameIndex = 0;
+  /** Set while the visitor sits by the water. */
+  private seat: SeatedCamera | null = null;
+  private lockedLook = { x: 0, y: 0 };
   /** The haze of the hour, away from the estate. */
   private clearFog = { near: 1_400, far: 8_500 };
 
@@ -634,6 +638,36 @@ export class BirdsInHkGame {
     this.bird.updateCamera(this.camera, 1);
   }
 
+  /** The bird stands by the still water, where a visitor can sit down for a while. */
+  public get canSit(): boolean {
+    return this.mode === 'playing' && !this.seat && this.plaza.group.visible && besideWater(this.bird.groundPoint, MEMORIAL_PLAZA);
+  }
+
+  public get sitting(): boolean {
+    return this.seat !== null;
+  }
+
+  /** Told when the visitor sits down or gets up, however that came about. */
+  public onSitting: ((sitting: boolean) => void) | null = null;
+
+  /** Sit down by the water: the bird turns to it, the view settles, and nothing is asked of anyone. */
+  public sit(): void {
+    if (!this.canSit) return;
+    this.clearControls();
+    this.bird.settle();
+    this.lockedLook = { x: 0, y: 0 };
+    this.seat = new SeatedCamera(this.camera, globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    this.onSitting?.(true);
+  }
+
+  public standUp(): void {
+    if (!this.seat) return;
+    this.seat = null;
+    this.clearControls();
+    this.bird.settle();
+    this.onSitting?.(false);
+  }
+
   public clearControls(): void {
     for (const control of ['yawLeft', 'yawRight', 'pitchUp', 'pitchDown', 'accelerate', 'decelerate'] as const) {
       this.bird.setControl(control, false);
@@ -646,6 +680,13 @@ export class BirdsInHkGame {
   }
 
   public steer(deltaX: number, deltaY: number): void {
+    if (this.seat) {
+      // Locked mouse: small movements look around from the seat.
+      this.lockedLook.x = Math.max(-1, Math.min(1, this.lockedLook.x + deltaX * 0.0016));
+      this.lockedLook.y = Math.max(-1, Math.min(1, this.lockedLook.y + deltaY * 0.0016));
+      this.seat.lookTowards(this.lockedLook.x, this.lockedLook.y);
+      return;
+    }
     this.bird.steer(deltaX, deltaY);
   }
 
@@ -654,6 +695,10 @@ export class BirdsInHkGame {
   }
 
   public setSteerAxes(x: number, y: number): void {
+    if (this.seat) {
+      this.seat.lookTowards(x, y);
+      return;
+    }
     this.bird.setSteerAxes(x, y);
   }
 
@@ -662,10 +707,16 @@ export class BirdsInHkGame {
   }
 
   public flap(): void {
+    // The first beat after sitting only gets up; the next one takes off.
+    if (this.seat) {
+      this.standUp();
+      return;
+    }
     this.bird.flap();
   }
 
   public setControl(control: FlightControl, pressed: boolean): void {
+    if (this.seat && pressed) this.standUp();
     this.bird.setControl(control, pressed);
   }
 
@@ -865,7 +916,14 @@ export class BirdsInHkGame {
     } else if (this.mode === 'playing') {
       const roots = this.collisionRoots();
       for (let left = realSeconds; left > 1e-4; left -= 0.05) this.bird.update(Math.min(0.05, left), roots);
-      this.bird.updateCamera(this.camera, deltaSeconds);
+      const seatedAt = this.seat ? this.bird.groundPoint : null;
+      if (this.seat && !seatedAt) this.standUp();
+      if (this.seat && seatedAt) {
+        this.bird.faceTowards(MEMORIAL_PLAZA, realSeconds);
+        this.seat.update(this.camera, seatedAt, MEMORIAL_PLAZA, realSeconds);
+      } else {
+        this.bird.updateCamera(this.camera, deltaSeconds);
+      }
       this.remoteBirds.update(deltaSeconds);
       // Towers are measured against the whole photo mesh, including what the grounds cut away.
       this.photoMesh.whole(() => this.courtPlacer?.update(deltaSeconds, this.bird.object.position, this.worldPresentation === 'photo' && this.photoMesh.ready));

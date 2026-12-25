@@ -938,3 +938,33 @@ body:not([data-tools]) .game-hud dl > div:last-child { display: none; }
   html[lang="en"] .steer-toggle { bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 721px) and (max-width: 1240px) { .controls-hint { display: none; } }
+
+/* Sitting by the still water: everything but the place itself steps back. The map credit stays. */
+.sit-button {
+  position: absolute; left: 50%; bottom: 80px; z-index: 6; transform: translateX(-50%);
+  padding: 9px 18px; border: 1px solid rgb(255 244 222 / 38%); border-radius: 999px;
+  background: rgb(8 20 26 / 58%); color: #f7f1e4; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer;
+}
+.sit-button:hover { background: rgb(8 20 26 / 78%); }
+.sit-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sit-button.above-flower { bottom: 138px; }
+.sit-button[hidden] { display: none; }
+.sit-line {
+  position: absolute; left: 50%; bottom: 14%; z-index: 6; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 48px); margin: 0; text-align: center; pointer-events: none;
+  color: #f7f1e4; font-size: 15px; letter-spacing: 0.06em; line-height: 1.8; text-shadow: 0 1px 10px rgb(0 0 0 / 75%), 0 0 3px rgb(0 0 0 / 60%);
+  opacity: 0; transition: opacity 2.2s ease;
+}
+.sit-line.is-showing { opacity: 1; transition-delay: 1.2s; }
+.game-hud, .controls-hint, .place-banner, .danmaku, .danmaku-toggle, .flower-prompt, .flower-place-button, .open-world-panel,
+.speak-button, .radar-map, .touch-flight, .touch-stick, .lang-toggle, .sit-button {
+  transition: opacity 1.4s ease, visibility 1.4s;
+}
+body.sitting :is(.game-hud, .controls-hint, .place-banner, .danmaku, .danmaku-toggle, .flower-prompt, .flower-place-button,
+  .open-world-panel, .speak-button, .radar-map, .touch-flight, .touch-stick, .lang-toggle, .sit-button) {
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+@media (max-width: 720px) {
+  .sit-button { bottom: 96px; }
+  .sit-button.above-flower { bottom: calc(150px + env(safe-area-inset-bottom)); }
+}

@@ -276,6 +276,23 @@ export class BirdController {
     this.steerAxes.y = MathUtils.clamp(y, -1, 1);
   }
 
+  /** On the ground: turn gently to face a point (the bird sitting down by the water). */
+  public faceTowards(point: { x: number; z: number }, deltaSeconds: number): void {
+    if (!this.perched) return;
+    const wanted = Math.atan2(-(point.x - this.object.position.x), -(point.z - this.object.position.z));
+    const difference = Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw));
+    this.yaw += difference * (1 - Math.exp(-2 * deltaSeconds));
+    this.applyOrientation();
+  }
+
+  /** Forget pointer movement and looking aside not used yet. */
+  public settle(): void {
+    this.mouseBacklog.yaw = 0;
+    this.mouseBacklog.pitch = 0;
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+  }
+
   /** Pointer lock accumulates the look offset; a free cursor maps its position to it. */
   public setPointerLocked(locked: boolean): void {
     this.pointerLocked = locked;
