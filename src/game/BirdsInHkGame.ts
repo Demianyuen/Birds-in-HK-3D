@@ -1,5 +1,7 @@
 import {
   ACESFilmicToneMapping,
+  CircleGeometry,
+  MeshBasicMaterial,
   Clock,
   Color,
   DirectionalLight,
@@ -44,7 +46,8 @@ import { LIGHTER_KEY, deviceTier } from './deviceTier';
 import { QUALITY_LEVELS, QualityLadder } from './QualityLadder';
 import { phrase } from '../i18n';
 import { reportProblem } from '../monitor';
-import { nearCourt } from './nearCourt';
+import { nearCourt, STYLISED_OVERLAP } from './nearCourt';
+import { courtAir } from './courtAir';
 import { BuildingMask } from './BuildingMask';
 import { MEMORIAL_CENTRE } from '../openWorld/contentRules';
 import { AmbientMusic } from './AmbientMusic';
@@ -80,7 +83,7 @@ export interface GameTelemetry extends FlightTelemetry {
 export type WorldPresentation = BuildingPresentation | 'photo';
 
 /** Radius round Wang Fuk Court inside which clean buildings replace the photo mesh's (m). */
-const NEAR_COURT_RADIUS = 260;
+const NEAR_COURT_RADIUS = 240;
 
 export class BirdsInHkGame {
   private readonly scene = new Scene();
@@ -122,8 +125,13 @@ export class BirdsInHkGame {
   private elapsed = 0;
   private smoothedFrameMilliseconds = 16.7;
   private readonly quality = new QualityLadder();
-  /** Clean buildings round the estate instead of the melted photo ones (off with ?near=photo). */
-  private readonly nearWanted = new URLSearchParams(window.location.search).has('near');
+  /** Streets, lawns and paths from the map round the estate instead of the melted photo ground (off with ?near=photo). */
+  private readonly nearWanted = new URLSearchParams(window.location.search).get('near') !== 'photo';
+  /** What feet and wheels meet round the estate: the drawn ground is laid flat by its shader only. Never drawn. */
+  private readonly nearFloor = new Mesh(
+    new CircleGeometry(NEAR_COURT_RADIUS + STYLISED_OVERLAP, 48).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+  );
   /** Clean official buildings in place of the photo mesh's melted ones (off with ?buildings=photo). */
   private readonly cleanWanted = new URLSearchParams(window.location.search).get('buildings') !== 'photo';
   private readonly mask = new BuildingMask(deviceTier().phone || deviceTier().maxPixelRatio <= 1 ? 2_048 : 4_096);
@@ -145,6 +153,8 @@ export class BirdsInHkGame {
     minimum: deviceTier().phone ? 0.6 : 0.65,
   });
   private frameIndex = 0;
+  /** The haze of the hour, away from the estate. */
+  private clearFog = { near: 1_400, far: 8_500 };
 
   public constructor(canvas: HTMLCanvasElement, onTelemetry: (telemetry: GameTelemetry) => void) {
     this.telemetryCallback = onTelemetry;
@@ -201,6 +211,7 @@ export class BirdsInHkGame {
     this.scene.add(this.officialWorldRoot);
     this.scene.add(this.photoMesh.group);
     this.scene.add(this.court.group);
+    this.grove.mesh.castShadow = !deviceTier().phone;
     this.scene.add(this.grove.mesh);
     this.scene.add(this.plaza.group);
     this.scene.add(this.streetLife.group);
@@ -335,8 +346,9 @@ export class BirdsInHkGame {
         {
           roots: () => [this.photoMesh.group],
           terrain: (x, z) => this.aerialGround.getElevationAtWorld(x, z),
-          canGrowTree: (x, z) => !inAnyWater(this.roads.streetData.water, x, z) && !this.plaza.keepClear(x, z),
-          surface: (x, z) => this.plaza.surfaceAt(x, z),
+          canGrowTree: (x, z) => !inAnyWater(this.roads.streetData.water, x, z) && !this.plaza.keepClear(x, z) && this.openLand(x, z),
+          surface: (x, z) => this.plaza.surfaceAt(x, z) ?? (nearCourt.on && nearCourt.insideCircle(x, z) ? nearCourt.ground : null),
+          manyTrees: !deviceTier().phone,
         },
         () => {
           this.plaza.setTowers(this.court.blocks.map(block => ({ x: block.pose.x, z: block.pose.z, yaw: block.pose.yaw, baseY: block.baseY })));
@@ -492,16 +504,35 @@ export class BirdsInHkGame {
     }
   }
 
+  /** Room for a tree by the estate: no road, building, water or footpath within its crown's reach. */
+  private openLand(x: number, z: number): boolean {
+    for (const [dx, dz] of [[0, 0], [3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5]] as const) {
+      const use = this.aerialGround.landUseAt(x + dx, z + dz);
+      if (use !== 'green' && use !== 'woodland' && use !== 'land') return false;
+    }
+    return !this.roads.streetData.paths.some(path => path.points.some((point, index) => {
+      const next = path.points[index + 1];
+      if (!next) return false;
+      const length = (next.x - point.x) ** 2 + (next.z - point.z) ** 2 || 1;
+      const along = Math.max(0, Math.min(1, ((x - point.x) * (next.x - point.x) + (z - point.z) * (next.z - point.z)) / length));
+      return Math.hypot(x - point.x - along * (next.x - point.x), z - point.z - along * (next.z - point.z)) < 2.4;
+    }));
+  }
+
   private applyWorldPresentation(): void {
     const photo = this.worldPresentation === 'photo' && this.photoMesh.ready;
     this.photoMesh.setVisible(this.worldPresentation === 'photo');
     const clean = photo && this.cleanWanted;
     this.mask.setOn(clean);
-    // Experiment (?near): stylised flat ground too, inside a circle round the estate.
+    // Inside a circle round the estate the ground is the map's own streets, lawns and paths, laid flat.
     const level = this.plaza.level;
     const near = photo && this.nearWanted && this.region?.id === 'tai-po' && level !== null;
     if (near) nearCourt.enable(MEMORIAL_CENTRE, NEAR_COURT_RADIUS, level - 0.25);
     else nearCourt.disable();
+    if (level !== null) {
+      this.nearFloor.position.set(MEMORIAL_CENTRE.x, level - 0.25, MEMORIAL_CENTRE.z);
+      this.nearFloor.updateMatrixWorld(true);
+    }
     this.officialWorldRoot.visible = !photo || clean || near;
     // The photo mesh has its own bridges and flyovers.
     this.infrastructure.setVisible(!photo || near);
@@ -580,7 +611,7 @@ export class BirdsInHkGame {
       ? [
         this.photoMesh.group, this.court.group, ...(this.plaza.group.visible ? [this.plaza.group] : []),
         // Round the estate the clean buildings and the ground under them can be landed on too.
-        ...(nearCourt.on ? [this.aerialGround.group, this.officialWorldRoot] : []),
+        ...(nearCourt.on ? [this.nearFloor, this.officialWorldRoot] : []),
       ]
       : [this.aerialGround.group, this.officialWorldRoot];
   }
@@ -703,8 +734,7 @@ export class BirdsInHkGame {
     if (this.scene.background instanceof Color) this.scene.background.copy(light.horizon);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.color.copy(light.fogColour);
-      this.scene.fog.near = light.fogNear;
-      this.scene.fog.far = light.fogFar;
+      this.clearFog = { near: light.fogNear, far: light.fogFar };
     }
     this.renderer.toneMappingExposure = light.exposure;
     this.sun.color.copy(light.sunColour);
@@ -804,7 +834,7 @@ export class BirdsInHkGame {
       if (models !== this.edgeFitChanges && now - this.lastEdgeFit > 6_000) {
         this.lastEdgeFit = now;
         this.edgeFitChanges = models;
-        this.plaza.fitEdge(nearCourt.on ? [this.photoMesh.group, this.aerialGround.group] : [this.photoMesh.group]);
+        this.plaza.fitEdge(nearCourt.on ? [this.photoMesh.group, this.nearFloor] : [this.photoMesh.group]);
       }
       return;
     }
@@ -840,7 +870,9 @@ export class BirdsInHkGame {
       // Towers are measured against the whole photo mesh, including what the grounds cut away.
       this.photoMesh.whole(() => this.courtPlacer?.update(deltaSeconds, this.bird.object.position, this.worldPresentation === 'photo' && this.photoMesh.ready));
       this.measurePlaza();
-      this.streetLife.setSurface((x, z) => this.aerialGround.getElevationAtWorld(x, z) + 0.2, this.collisionRoots());
+      this.streetLife.setSurface((x, z) => (nearCourt.on && nearCourt.insideCircle(x, z)
+        ? nearCourt.ground
+        : this.aerialGround.getElevationAtWorld(x, z) + 0.2), this.collisionRoots());
       this.streetLife.update(deltaSeconds, this.bird.object.position);
       const position = this.bird.object.position;
       const arrival = this.places.update(deltaSeconds, position.x, position.z, position.y);
@@ -890,6 +922,11 @@ export class BirdsInHkGame {
       if (this.timeBlend >= 1) this.configureEnvironment();
     }
     this.flowers.update(deltaSeconds, this.camera.position);
+    if (this.scene.fog instanceof Fog) {
+      const air = courtAir(this.camera.position, MEMORIAL_CENTRE, this.clearFog, nearCourt.on);
+      this.scene.fog.near = air.near;
+      this.scene.fog.far = air.far;
+    }
     this.plaza.update(deltaSeconds, this.camera.position);
     this.post.render();
     if (this.mode === 'playing') {

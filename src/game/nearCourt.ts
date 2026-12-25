@@ -51,6 +51,18 @@ export function nearKeepInsideGlsl(world: string): string {
   return `if (uNear.w > 0.5 && distance(${world}.xz, uNear.xy) > uNear.z + ${STYLISED_OVERLAP.toFixed(1)}) discard;`;
 }
 
+/**
+ * The sky lights every shadow blue, and a wide road in shade then reads as a river. For the ground and the
+ * flyovers round the estate, blue light is brought back towards grey; sunlit and green surfaces keep their colour.
+ */
+export function nearNeutralShadeGlsl(except = '0.0'): string {
+  return `if (uNear.w > 0.5) {
+  float nearLight = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float nearBlue = clamp((gl_FragColor.b - gl_FragColor.r) / max(gl_FragColor.b, 1e-4) * 1.6, 0.0, 1.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(nearLight) * vec3(1.05, 1.0, 0.95), nearBlue * 0.78 * (1.0 - ${except}));
+}`;
+}
+
 let area: ReadonlyArray<{ x: number; z: number }> = [];
 let sites: ReadonlyArray<{ x: number; z: number; radius: number }> = [];
 

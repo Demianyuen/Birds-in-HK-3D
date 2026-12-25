@@ -11,7 +11,7 @@ import {
   Vector4,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { NEAR_GLSL_DECLARATIONS, nearKeepInsideGlsl, nearUniforms } from './nearCourt';
+import { NEAR_GLSL_DECLARATIONS, nearKeepInsideGlsl, nearNeutralShadeGlsl, nearUniforms } from './nearCourt';
 import { maskUniforms } from './BuildingMask';
 
 /**
@@ -318,9 +318,11 @@ vec3 infraConcrete = pow(vec3(0.80, 0.78, 0.74), vec3(2.2)) * (0.92 + clamp(sqrt
 float infraBand = smoothstep(0.0, 0.6, fract(vInfraWorldPosition.y / 3.0)) * 0.06;
 infraConcrete *= 1.0 - infraBand;
 vec3 infraAsphalt = pow(vec3(0.38, 0.39, 0.42), vec3(2.2));
-diffuseColor.rgb = mix(infraConcrete, infraAsphalt, infraDeck);`);
+diffuseColor.rgb = mix(infraConcrete, infraAsphalt, infraDeck);`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+${nearNeutralShadeGlsl()}`);
   };
-  source.customProgramCacheKey = () => `csdi-stylised-infrastructure-v2:${previousKey.call(source)}`;
+  source.customProgramCacheKey = () => `csdi-stylised-infrastructure-v3:${previousKey.call(source)}`;
   source.needsUpdate = true;
   return source;
 }

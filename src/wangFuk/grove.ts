@@ -137,24 +137,46 @@ export function buildTreeGeometry(): BufferGeometry {
     piece.setAttribute('color', new BufferAttribute(colours, 3));
     return piece;
   };
-  const trunk = new CylinderGeometry(0.045, 0.07, 0.42, 6);
-  trunk.translate(0, 0.21, 0);
-  parts.push(paint(trunk, new Color().setRGB(0.22, 0.15, 0.1, SRGBColorSpace), new Color().setRGB(0.3, 0.21, 0.14, SRGBColorSpace), 0, 0.42));
+  const trunk = new CylinderGeometry(0.022, 0.038, 0.5, 6);
+  trunk.translate(0, 0.25, 0);
+  parts.push(paint(trunk, new Color().setRGB(0.27, 0.24, 0.2, SRGBColorSpace), new Color().setRGB(0.36, 0.33, 0.27, SRGBColorSpace), 0, 0.5));
+  // An uneven, spreading crown, like the banyans and camphors of the older estates, not a ball on a stick.
   const crowns: Array<[number, number, number, number, number]> = [
-    [0, 0.62, 0, 0.3, 0.26], [0.13, 0.5, 0.05, 0.22, 0.2], [-0.12, 0.78, -0.06, 0.22, 0.2],
+    [0.02, 0.66, 0, 0.27, 0.19], [0.21, 0.56, 0.08, 0.2, 0.15], [-0.19, 0.6, -0.09, 0.21, 0.16],
+    [0.04, 0.55, -0.21, 0.18, 0.14], [-0.05, 0.8, 0.09, 0.18, 0.14],
   ];
-  for (const [x, y, z, rx, ry] of crowns) {
+  const lightFrom = new Vector3(0.45, 0.8, 0.4).normalize();
+  const shade = new Color().setRGB(0.17, 0.24, 0.15, SRGBColorSpace);
+  const lit = new Color().setRGB(0.55, 0.61, 0.38, SRGBColorSpace);
+  crowns.forEach(([x, y, z, rx, ry], which) => {
     const crown = new IcosahedronGeometry(1, 1);
-    crown.scale(rx, ry, rx);
-    crown.translate(x, y, z);
-    parts.push(paint(crown, new Color().setRGB(0.24, 0.38, 0.14, SRGBColorSpace), new Color().setRGB(0.66, 0.8, 0.36, SRGBColorSpace), y - ry, y + ry));
-  }
+    const position = crown.getAttribute('position');
+    const colours = new Float32Array(position.count * 3);
+    const point = new Vector3();
+    const mixed = new Color();
+    for (let index = 0; index < position.count; index += 1) {
+      point.fromBufferAttribute(position, index);
+      // The same bump for every triangle that shares this corner, so no cracks open.
+      const bump = noise(point.x * 2.3 + which * 5 + 9, point.y * 2.3 + point.z * 3.1 + 9, 11);
+      // Light from the sun's side, and darker towards the inside and underneath.
+      const light = Math.max(0, point.dot(lightFrom)) * 0.55 + (point.y * 0.5 + 0.5) * 0.3 + bump * 0.25;
+      mixed.copy(shade).lerp(lit, Math.min(1, light * (0.75 + (y - 0.5) * 0.9)));
+      colours.set([mixed.r, mixed.g, mixed.b], index * 3);
+      point.multiplyScalar(0.8 + bump * 0.42);
+      position.setXYZ(index, point.x * rx + x, point.y * ry + y, point.z * rx + z);
+    }
+    crown.setAttribute('color', new BufferAttribute(colours, 3));
+    parts.push(crown);
+  });
   const merged = mergeGeometries(parts, false) ?? new BufferGeometry();
   parts.forEach(part => part.dispose());
   return merged;
 }
 
-const GREENS = [new Color().setRGB(0.40, 0.62, 0.30, SRGBColorSpace), new Color().setRGB(0.28, 0.50, 0.26, SRGBColorSpace), new Color().setRGB(0.50, 0.66, 0.28, SRGBColorSpace), new Color().setRGB(0.24, 0.44, 0.27, SRGBColorSpace)];
+/** Gentle differences between one tree and the next; the green itself is in the crown. */
+const GREENS = [
+  new Color(1, 1, 1), new Color(0.86, 0.94, 0.88), new Color(1.1, 1.05, 0.86), new Color(0.78, 0.88, 0.84),
+];
 
 /**
  * Instanced trees. Heights are filled in a little each frame from `groundAt`

@@ -1,4 +1,4 @@
-import { NEAR_GLSL_DECLARATIONS, nearKeepInsideGlsl, nearUniforms } from './nearCourt';
+import { nearNeutralShadeGlsl, NEAR_GLSL_DECLARATIONS, nearKeepInsideGlsl, nearUniforms } from './nearCourt';
 import type { MeshStandardMaterial, WebGLProgramParametersWithUniforms } from 'three';
 
 /**
@@ -212,6 +212,13 @@ sgColor = mix(sgColor, sgDistributorColor, sgDistributor);
 sgColor = mix(sgColor, sgHighwayColor, sgHighway);
 sgColor = mix(sgColor, sgKerb, sgRoadEdge * 0.5);
 sgColor *= 0.94 + sgGrain * 0.10;
+// Round the estate this ground lies beside aerial photographs: quieter greens, worn patches, dark water.
+if (uNear.w > 0.5) {
+  float sgGrey = dot(sgColor, vec3(0.2126, 0.7152, 0.0722));
+  sgColor = mix(vec3(sgGrey) * vec3(1.05, 1.0, 0.92), sgColor, 0.55);
+  sgColor *= 0.72 + 0.34 * (sgNoise(sgP * 0.035) * 0.6 + sgNoise(sgP * 0.13) * 0.4);
+  sgColor = mix(sgColor, sgLinear(vec3(0.17, 0.29, 0.33)), sgWater);
+}
 diffuseColor = vec4(sgColor, 1.0);
 `;
 
@@ -258,13 +265,15 @@ ${NEAR_GLSL_DECLARATIONS}`)
 ${nearKeepInsideGlsl('vSgWorld')}
 ${classify}
 ${GLSL_WATER_NORMAL}`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+${nearNeutralShadeGlsl('sgWater')}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.62, max(sgRoad, sgMinor * 0.3));
 roughnessFactor = mix(roughnessFactor, 0.07, sgWater);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 normal = normalize(mix(normal, normalize((viewMatrix * vec4(sgWaterNormal, 0.0)).xyz), sgWater));`);
   };
-  material.customProgramCacheKey = () => (options.vectorMask ? 'stylized-ground-vector-v4' : 'stylized-ground-v6');
+  material.customProgramCacheKey = () => (options.vectorMask ? 'stylized-ground-vector-v5' : 'stylized-ground-v7');
   material.needsUpdate = true;
   return material;
 }

@@ -18,6 +18,8 @@ export interface CourtWorld {
   /** Height of the smooth terrain model at x, z. */
   terrain: (x: number, z: number) => number;
   /** False where a tree cannot stand (water). */
+  /** Computers stand more trees, further out; phones keep to a light count. */
+  manyTrees?: boolean;
   canGrowTree?: (x: number, z: number) => boolean;
   /** Level ground laid out here (the estate grounds), if any: trees stand on it. */
   surface?: (x: number, z: number) => number | null;
@@ -220,8 +222,8 @@ export class CourtPlacer {
     this.groundOffset = offset;
     const circle = BLOCK_RADIUS + 4;
     const spots = scatterTrees(this.markers.map(marker => ({ x: marker.x, z: marker.z, yaw: 0 })), {
-      radius: 120,
-      count: 170,
+      radius: this.world.manyTrees ? 225 : 150,
+      count: this.world.manyTrees ? 400 : 170,
       wallClearance: 0,
       allowed: (x, z) => Math.hypot(x - MEMORIAL_PLAZA.x, z - MEMORIAL_PLAZA.z) > MEMORIAL_OPEN_RADIUS
         && this.markers.every(marker => Math.hypot(x - marker.x, z - marker.z) > circle)
