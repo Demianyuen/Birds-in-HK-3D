@@ -87,6 +87,9 @@ export function poseIntervalMs(metresPerSecond: number): number {
   return 4_000;
 }
 
+/** With no other bird in the room, someone looking on from the next zone still sees it move, at a quarter of the messages. */
+export const ALONE_INTERVAL_MS = 1_000;
+
 export function zoneLabel(zone: string): string {
   return zone === COURT_ZONE ? '宏福苑一帶' : '大埔上空';
 }

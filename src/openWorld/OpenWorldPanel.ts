@@ -8,6 +8,7 @@ import { openWorldConfig, skyRelayUrl } from './config';
 import { playLayingChime } from './chime';
 import { Danmaku } from './Danmaku';
 import { ANONYMOUS_NAME, checkChat, checkMessage, insideMemorialGround, MEMORIAL_PLAZA, MESSAGE_MAX, rejectReasonText } from './contentRules';
+import { ownVoice } from './visitor';
 import { FlowerRefused, fetchFlowers, fetchQuiet, placeFlower, sendChat, type MemorialFlower } from './flowerApi';
 import type { ChatLine, LiveStatus, SkyLink } from './skyLink';
 import { FLOWER_LABELS, type Visitor } from './visitor';
@@ -325,7 +326,7 @@ export class OpenWorldPanel {
     const bird = this.game.birdPosition;
     try {
       const held = await sendChat({
-        name: this.visitor?.name ?? '', body: checked.text, x: bird.x, z: bird.z, speaker: this.visitor?.id ?? '',
+        name: this.visitor?.name ?? '', body: checked.text, x: bird.x, z: bird.z, speaker: this.visitor?.id ?? '', voice: ownVoice(),
         zone: this.liveWorld?.homeZone || undefined, room: this.liveWorld?.currentRoom,
       });
       if (held && !this.heldNoticeShown) {

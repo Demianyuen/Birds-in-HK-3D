@@ -10,7 +10,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_ROOMS } from '../../src/openWorld/zones';
-import { onClose, onMessage, onOpen, say, type Peer, type PeerState } from './roomLogic';
+import { MAX_SOCKETS, MAX_SOCKETS_PER_NETWORK, onClose, onMessage, onOpen, say, steady, type Peer, type PeerState } from './roomLogic';
 
 interface Env {
   SKY_ROOM: DurableObjectNamespace<SkyRoom>;
@@ -55,6 +55,8 @@ export default {
 };
 
 export class SkyRoom extends DurableObject<Env> {
+  private readonly meters = new WeakMap<WebSocket, { second: number; count: number }>();
+
   public async fetch(request: Request): Promise<Response> {
     if (request.headers.get('x-count') === '1') {
       const peers = this.peers();
@@ -65,16 +67,30 @@ export class SkyRoom extends DurableObject<Env> {
       const sent = line ? say(line, this.peers()) : false;
       return new Response(null, { status: sent ? 204 : 422 });
     }
+    // The tag only counts sockets of one network while they are open; it is never sent or stored elsewhere.
+    const network = (request.headers.get('CF-Connecting-IP') ?? 'unknown').slice(0, 64);
+    if (this.ctx.getWebSockets(network).length >= MAX_SOCKETS_PER_NETWORK || this.ctx.getWebSockets().length >= MAX_SOCKETS) {
+      return new Response('Too many connections', { status: 429 });
+    }
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     // Hibernation: the room sleeps between messages and is not billed for waiting.
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, [network]);
     onOpen(peerOf(server), this.peers());
     return new Response(null, { status: 101, webSocket: client });
   }
 
   public async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    onMessage(peerOf(socket), message, this.peers(), Date.now());
+    const now = Date.now();
+    const meter = this.meters.get(socket) ?? { second: 0, count: 0 };
+    this.meters.set(socket, meter);
+    if (!steady(meter, now)) {
+      onClose(peerOf(socket), this.peers().filter(peer => peer.socket !== socket));
+      socket.serializeAttachment(null);
+      socket.close(4008, 'too many messages');
+      return;
+    }
+    onMessage(peerOf(socket), message, this.peers(), now);
   }
 
   public async webSocketClose(socket: WebSocket): Promise<void> {

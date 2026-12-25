@@ -4,7 +4,10 @@ import flowers from '../api/flowers';
 import chat from '../api/chat';
 import moderate from '../api/moderate';
 import settings from '../api/settings';
+import { idForVoice } from '../src/openWorld/voice';
 import { forgetQuiet } from '../api/_lib/quiet';
+
+const VOICE = '0123456789abcdef0123456789abcdef';
 
 interface Captured { status: number; body: Record<string, unknown>; headers: Record<string, string> }
 
@@ -186,10 +189,10 @@ describe('chat API', () => {
 
   it('stores which bird said it, so the line can show over that bird', async () => {
     const { res, done } = response();
-    await chat(request('POST', '/api/chat', { name: '阿明', body: '願你們安息', x: 3, z: 4, speaker: 'abcd1234-ef56' }), res);
+    await chat(request('POST', '/api/chat', { name: '阿明', body: '願你們安息', x: 3, z: 4, speaker: await idForVoice(VOICE), voice: VOICE }), res);
     expect((await done).status).toBe(201);
     const insert = calls.find(call => call.init.method === 'POST');
-    expect(JSON.parse(String(insert?.init.body))).toMatchObject({ speaker: 'abcd1234-ef56', body: '願你們安息' });
+    expect(JSON.parse(String(insert?.init.body))).toMatchObject({ speaker: await idForVoice(VOICE), body: '願你們安息' });
   });
 
   it('ignores a malformed speaker id and still takes the line without it when the column is missing', async () => {
@@ -207,10 +210,10 @@ describe('chat API', () => {
       }
       if (init.method !== 'POST') return new Response('[]', { status: 200 });
       posts += 1;
-      return posts === 1 ? new Response('{"code":"PGRST204"}', { status: 400 }) : new Response('', { status: 201 });
+      return posts === 1 ? new Response('{"code":"PGRST204"}', { status: 400 }) : new Response('[{"id":1}]', { status: 201 });
     }));
     const second = response();
-    await chat(request('POST', '/api/chat', { name: '阿明', body: '願家人平安', speaker: 'abcd1234-ef56' }), second.res);
+    await chat(request('POST', '/api/chat', { name: '阿明', body: '願家人平安', speaker: await idForVoice(VOICE), voice: VOICE }), second.res);
     expect((await second.done).status).toBe(201);
     const inserts = calls.filter(call => call.init.method === 'POST').map(call => JSON.parse(String(call.init.body)));
     expect(inserts).toHaveLength(2);
@@ -237,7 +240,7 @@ describe('the quiet switch', () => {
       if (url.includes('memorial_flowers?')) {
         return new Response(JSON.stringify([{ id: 'a', created_at: 't', name: '甲', message: '想念你', message_status: 'approved', kind: 'lily', x: 1, y: 2, z: 3, sender_hash: 'abc' }]), { status: 200 });
       }
-      return new Response('', { status: 201 });
+      return new Response('[]', { status: 201 });
     }));
   };
 

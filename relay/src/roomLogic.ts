@@ -30,6 +30,13 @@ export interface Peer {
 
 /** Poses a bird may send per second before the extras are dropped. */
 export const MAX_POSES_PER_SECOND = 6;
+/** A bird standing still sends a pose every 4 seconds; one silent this long gives up its place when the room is full. */
+export const IDLE_SECONDS = 60;
+/** Messages of any kind one socket may send in a second before it is closed. */
+export const MAX_MESSAGES_PER_SECOND = 20;
+/** Sockets one network may hold in one room (a whole class on one school network still fits), and the room in all. */
+export const MAX_SOCKETS_PER_NETWORK = 60;
+export const MAX_SOCKETS = 400;
 const MAX_MESSAGE_BYTES = 600;
 const ID_PATTERN = /^[A-Za-z0-9-]{8,40}$/;
 const PLUMAGE_PATTERN = /^[a-z]{1,16}$/;
@@ -53,7 +60,7 @@ export function onMessage(peer: Peer, raw: string | ArrayBuffer, peers: readonly
   } catch {
     return;
   }
-  if (data.t === 'hello') hello(peer, data, peers);
+  if (data.t === 'hello') hello(peer, data, peers, now);
   else if (data.t === 'pose') pose(peer, data, peers, now);
   else if (data.t === 'bye') bye(peer, peers);
 }
@@ -80,9 +87,19 @@ export function say(line: { speaker: string; name: string; body: string; x: numb
   return true;
 }
 
-function hello(peer: Peer, data: Record<string, unknown>, peers: readonly Peer[]): void {
+function hello(peer: Peer, data: Record<string, unknown>, peers: readonly Peer[], now: number): void {
   if (peer.state()) return; // already a member
   if (typeof data.id !== 'string' || !ID_PATTERN.test(data.id)) return;
+  const second = Math.floor(now / 1_000);
+  // A full room first lets go of birds that have said nothing for a while (a forgotten tab, or a seat held on purpose).
+  if (members(peers).length >= ROOM_CAP) {
+    for (const other of peers) {
+      const state = other.state();
+      if (!state || second - state.window < IDLE_SECONDS) continue;
+      bye(other, peers);
+      other.close(4002, 'idle');
+    }
+  }
   const others = members(peers.filter(other => other !== peer));
   if (others.some(member => member.id === data.id)) return;
   if (others.length >= ROOM_CAP) {
@@ -95,7 +112,7 @@ function hello(peer: Peer, data: Record<string, unknown>, peers: readonly Peer[]
     id: data.id,
     name: name.ok && name.text ? name.text : '訪客',
     plumage: typeof data.plumage === 'string' && PLUMAGE_PATTERN.test(data.plumage) ? data.plumage : 'natural',
-    window: 0,
+    window: second,
     count: 0,
   };
   peer.setState(state);
@@ -141,4 +158,15 @@ function isTuple(value: unknown, length: number): value is number[] {
 
 function finite(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(-6_000, Math.min(6_000, value)) : 0;
+}
+
+/** Counts what one socket sends; false once it sends more than a real visitor could. */
+export function steady(meter: { second: number; count: number }, now: number): boolean {
+  const second = Math.floor(now / 1_000);
+  if (second !== meter.second) {
+    meter.second = second;
+    meter.count = 0;
+  }
+  meter.count += 1;
+  return meter.count <= MAX_MESSAGES_PER_SECOND;
 }

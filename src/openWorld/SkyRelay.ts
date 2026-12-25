@@ -2,7 +2,7 @@ import { ANONYMOUS_NAME, checkName, CHAT_MAX } from './contentRules';
 import type { Position, Rotation, WorldPlayer } from '../multiplayer/protocol';
 import { PoseBuffer } from './PoseBuffer';
 import type { LiveStatus, SkyEvents, SkyLink } from './skyLink';
-import { MAX_ROOMS, poseIntervalMs, ZoneWatch, zoneLabel } from './zones';
+import { ALONE_INTERVAL_MS, MAX_ROOMS, poseIntervalMs, ZoneWatch, zoneLabel } from './zones';
 
 interface ZoneSocket {
   zone: string;
@@ -76,7 +76,8 @@ export class SkyRelay implements SkyLink {
     const p = position.map(value => Math.round(value * 10) / 10);
     const q = quaternion.map(value => Math.round(value * 1000) / 1000);
     const key = `${p.join(',')}|${q.join(',')}|${perched}`;
-    const interval = key === this.lastPoseKey ? poseIntervalMs(speed) : Math.min(poseIntervalMs(speed), 500);
+    const pace = key === this.lastPoseKey ? poseIntervalMs(speed) : Math.min(poseIntervalMs(speed), 500);
+    const interval = home.members.size === 0 ? Math.max(pace, ALONE_INTERVAL_MS) : pace;
     if (now - this.lastPoseSent < interval) return;
     this.lastPoseSent = now;
     this.lastPoseKey = key;

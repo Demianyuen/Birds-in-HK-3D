@@ -101,7 +101,7 @@ export async function placeFlower(input: {
 }
 
 /** Resolves to whether the line is held for a moderator (others do not see it yet). */
-export async function sendChat(input: { name: string; body: string; x: number; z: number; speaker?: string; zone?: string; room?: number }): Promise<boolean> {
+export async function sendChat(input: { name: string; body: string; x: number; z: number; speaker?: string; voice?: string; zone?: string; room?: number }): Promise<boolean> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

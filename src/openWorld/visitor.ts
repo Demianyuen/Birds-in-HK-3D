@@ -1,3 +1,4 @@
+import { idForVoice, newVoice, VOICE_PATTERN } from './voice';
 import { checkMessage, checkName, isFlowerKind, rejectReasonText, type FlowerKind } from './contentRules';
 
 /** What the visitor brings into the world from the landing page. */
@@ -13,6 +14,29 @@ export interface Visitor {
 
 const NAME_KEY = 'birds-in-hk:name';
 const ID_KEY = 'birds-in-hk:visitor-id';
+const VOICE_KEY = 'birds-in-hk:visitor-key';
+
+/** This browser's id and the key it is made from, ready long before anyone finishes the first page. */
+let own: { id: string; voice: string } | null = null;
+export const ownIdentityReady: Promise<void> = prepareIdentity();
+
+async function prepareIdentity(): Promise<void> {
+  try {
+    const kept = recall(VOICE_KEY);
+    const voice = kept && VOICE_PATTERN.test(kept) ? kept : newVoice();
+    const id = await idForVoice(voice);
+    remember(VOICE_KEY, voice);
+    remember(ID_KEY, id);
+    own = { id, voice };
+  } catch {
+    // No secure crypto here: the visitor still flies, but words are not shown over the bird for others.
+  }
+}
+
+/** Sent only to our own API, with a line said in the world. */
+export function ownVoice(): string {
+  return own?.voice ?? '';
+}
 
 export const FLOWER_LABELS: Readonly<Record<FlowerKind, string>> = Object.freeze({
   'white-chrysanthemum': '白菊',
@@ -53,6 +77,7 @@ export function forgetName(): void {
 }
 
 function visitorId(): string {
+  if (own) return own.id;
   const existing = recall(ID_KEY);
   if (existing && /^[a-z0-9-]{8,40}$/.test(existing)) return existing;
   const id = globalThis.crypto?.randomUUID?.() ?? `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

@@ -3,7 +3,7 @@ import { NOT_SHARED_SUFFIX, SWITCH_SENDERS, readQuiet, readSpeechLive, writeQuie
 import { flowersToGather, type FlowerSpot } from '../src/openWorld/gatherFlowers.js';
 import { MEMORIAL_CENTRE } from '../src/openWorld/contentRules.js';
 import { checkTotp, issueSession } from './_lib/totp.js';
-import { DONE_SUFFIX, FEEDBACK_PREFIX, joinFeedback, onlyChatFilter, REPORT_KINDS, REPORT_PREFIX, type StoredRow } from './_lib/monitor.js';
+import { LOGIN_TRY_PREFIX, DONE_SUFFIX, FEEDBACK_PREFIX, joinFeedback, onlyChatFilter, REPORT_KINDS, REPORT_PREFIX, type StoredRow } from './_lib/monitor.js';
 import type { ServerResponse } from 'node:http';
 import {
   ApiError,
@@ -14,6 +14,7 @@ import {
   readJson,
   requireModerator,
   rest,
+  senderHash,
   sendError,
   sendJson,
   supabaseConfig,
@@ -39,7 +40,10 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
   try {
     if (req.method === 'POST' && (req.url ?? '').includes('login=1')) {
       // Signing in: the password, plus a code from the authenticator app when two-step sign-in is on.
-      const password = checkModeratorPassword(req);
+      const attempts = supabaseConfig();
+      const tries = `${LOGIN_TRY_PREFIX}${senderHash(req)}`;
+      await refuseManyTries(attempts, tries);
+      const password = await countingFailure(attempts, tries, () => checkModeratorPassword(req));
       const secret = process.env.MODERATOR_TOTP_SECRET?.trim();
       if (!secret) {
         sendJson(res, 200, { ok: true, twoStep: false });
@@ -51,7 +55,9 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
         sendJson(res, 200, { ok: true, twoStep: true, needCode: true });
         return;
       }
-      if (!checkTotp(secret, code)) throw new ApiError(401, '驗證碼不正確或已過期。');
+      await countingFailure(attempts, tries, () => {
+        if (!checkTotp(secret, code)) throw new ApiError(401, '驗證碼不正確或已過期。');
+      });
       sendJson(res, 200, { ok: true, twoStep: true, session: issueSession(password, secret) });
       return;
     }
@@ -271,4 +277,29 @@ async function readRelay(): Promise<Check & { birds: number | null }> {
   if (counts.some(count => count.status === 403)) return { ok: false, birds: null, note: '密語不一致：Cloudflare 的 RELAY_SECRET 和 Vercel 的 SKY_RELAY_SECRET 要完全相同' };
   if (counts.every(count => count.status === 404)) return { ok: true, birds: null, note: `正常（${root.ms} 毫秒）；中繼伺服器版本較舊，未能數鳥` };
   return { ok: true, birds: counts.reduce((sum, count) => sum + count.birds, 0), note: `正常（${root.ms} 毫秒）` };
+}
+
+/** Ten wrong passwords or codes from one network in 15 minutes, then a pause. */
+const TRIES = 10;
+const TRIES_SECONDS = 900;
+
+async function refuseManyTries(config: ReturnType<typeof supabaseConfig>, sender: string): Promise<void> {
+  // If the count cannot be read, signing in still works: the moderator must be able to act in an emergency.
+  const failed = await countRows(config, 'memorial_chat', `sender_hash=eq.${sender}&created_at=gte.${isoSecondsAgo(TRIES_SECONDS)}`).catch(() => 0);
+  if (failed >= TRIES) throw new ApiError(429, '嘗試次數太多，請 15 分鐘後再試。');
+}
+
+async function countingFailure<T>(config: ReturnType<typeof supabaseConfig>, sender: string, check: () => T): Promise<T> {
+  try {
+    return check();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await rest(config, 'memorial_chat', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: { name: '', body: '登入失敗', hidden: true, sender_hash: sender },
+      }).catch(() => undefined);
+    }
+    throw error;
+  }
 }

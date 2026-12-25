@@ -30,8 +30,8 @@ async function readStats(config: SupabaseConfig, now = Date.now()): Promise<Publ
       readSenders(config),
       countRows(config, 'memorial_flowers', 'hidden=eq.false&message_status=in.(pending,approved)'),
     ]);
-    // The sender hash may carry the flower kind after a colon (see flowerKinds.ts): count the visitor only.
-    const people = new Set(rows.map(row => (row.sender_hash ?? '').split(':')[0]).filter(Boolean)).size;
+    // The sender hash may carry the flower kind after a ~ (see flowerKinds.ts): count the visitor only.
+    const people = new Set(rows.map(row => (row.sender_hash ?? '').split('~')[0]).filter(Boolean)).size;
     const stats = { people, flowers: rows.length, words };
     cachedStats = { stats, at: now };
     return stats;

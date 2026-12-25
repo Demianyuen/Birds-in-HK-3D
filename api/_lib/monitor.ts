@@ -7,6 +7,8 @@
  */
 export const REPORT_PREFIX = 'report:';
 export const FEEDBACK_PREFIX = 'feedback:';
+/** A sign-in that failed: login-try:<sender>. Kept so the limit holds across servers. */
+export const LOGIN_TRY_PREFIX = 'login-try:';
 export const DONE_SUFFIX = ':done';
 export const FEEDBACK_MAX = 480;
 const PART = 120;
@@ -68,7 +70,7 @@ export function joinFeedback(rows: readonly StoredRow[]): Feedback[] {
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-/** PostgREST filter that leaves out switches, reports and feedback (the visitors' own chat lines only). */
+/** PostgREST filter that leaves out switches, reports and feedback and failed sign-ins (the visitors' own chat lines only). */
 export function onlyChatFilter(switchSenders: readonly string[]): string {
-  return `sender_hash=not.in.(${switchSenders.join(',')})&sender_hash=not.like.${REPORT_PREFIX}*&sender_hash=not.like.${FEEDBACK_PREFIX}*`;
+  return `sender_hash=not.in.(${switchSenders.join(',')})&sender_hash=not.like.${REPORT_PREFIX}*&sender_hash=not.like.${FEEDBACK_PREFIX}*&sender_hash=not.like.${LOGIN_TRY_PREFIX}*`;
 }

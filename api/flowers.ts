@@ -18,6 +18,8 @@ import {
   sendError,
   sendJson,
   supabaseConfig,
+  takeBack,
+  withinLimit,
   type ApiRequest,
 } from './_lib/openWorld.js';
 import { readKind, senderFilter, storeKind } from './_lib/flowerKinds.js';
@@ -101,6 +103,10 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
       },
     });
     const [row] = (await response.json()) as Array<Record<string, unknown>>;
+    if (!await withinLimit(config, 'memorial_flowers', `${senderFilter(sender)}&created_at=gte.${since}`, row.id, PER_SENDER_LIMIT)) {
+      await takeBack(config, 'memorial_flowers', row.id);
+      throw new ApiError(429, '你剛剛已經放了幾朵花，請稍後再放。');
+    }
     sendJson(res, 201, { flower: { ...row, kind: body.kind, name: name.text, message: messageStatus === 'approved' ? message.text : '' }, messageStatus });
   } catch (error) {
     sendError(res, error);

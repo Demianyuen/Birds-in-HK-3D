@@ -162,3 +162,18 @@ export async function readAll<Row>(config: ReturnType<typeof supabaseConfig>, qu
   }
   return all;
 }
+
+/**
+ * Whether a row just stored is among the first `limit` its filter allows. Counting before storing lets
+ * several requests sent at the same moment all see room for one more; looking again afterwards does not.
+ */
+export async function withinLimit(config: SupabaseConfig, table: string, filter: string, id: unknown, limit: number): Promise<boolean> {
+  const response = await rest(config, `${table}?select=id&${filter}&order=created_at.asc,id.asc&limit=${limit}`);
+  const first = await response.json() as Array<{ id: unknown }>;
+  return first.length < limit || first.some(row => row.id === id);
+}
+
+/** Take back a row that turned out to be one too many. */
+export async function takeBack(config: SupabaseConfig, table: string, id: unknown): Promise<void> {
+  await rest(config, `${table}?id=eq.${encodeURIComponent(String(id))}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+}

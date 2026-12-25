@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
+import { idFromDigest, VOICE_PATTERN } from '../src/openWorld/voice.js';
 import { ANONYMOUS_NAME, checkChat, checkName, rejectReasonText } from '../src/openWorld/contentRules.js';
 import { readQuiet, readSpeechLive } from './_lib/quiet.js';
 import {
@@ -11,6 +13,8 @@ import {
   sendError,
   sendJson,
   supabaseConfig,
+  takeBack,
+  withinLimit,
   type ApiRequest,
 } from './_lib/openWorld.js';
 
@@ -41,7 +45,8 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
     const x = typeof body.x === 'number' && Number.isFinite(body.x) ? Math.max(-5_000, Math.min(5_000, body.x)) : 0;
     const z = typeof body.z === 'number' && Number.isFinite(body.z) ? Math.max(-5_000, Math.min(5_000, body.z)) : 0;
     // Which bird said it, so others can show the line over that bird. Not an identity.
-    const speaker = typeof body.speaker === 'string' && /^[A-Za-z0-9-]{8,40}$/.test(body.speaker) ? body.speaker : '';
+    // Everyone nearby knows a bird's id, so the words count as that bird's only with the key the id is made from.
+    const speaker = typeof body.speaker === 'string' && speaksAs(body.voice, body.speaker) ? body.speaker : '';
 
     const sender = senderHash(req);
     const [burst, windowCount] = await Promise.all([
@@ -54,12 +59,23 @@ export default async function handler(req: ApiRequest, res: ServerResponse): Pro
     // Held (the default): stored unseen until a moderator shares it; the speaker still sees it over their own bird.
     const live = await readSpeechLive(config);
     const row = { name: name.text || ANONYMOUS_NAME, body: line.text, x, z, sender_hash: sender, hidden: !live };
+    let stored: Response;
     try {
-      await rest(config, 'memorial_chat', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: speaker ? { ...row, speaker } : row });
+      stored = await rest(config, 'memorial_chat?select=id', { method: 'POST', headers: { Prefer: 'return=representation' }, body: speaker ? { ...row, speaker } : row });
     } catch (error) {
       // A database without the speaker column (migration 0002 not run yet) still takes the line.
       if (!speaker) throw error;
-      await rest(config, 'memorial_chat', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: row });
+      stored = await rest(config, 'memorial_chat?select=id', { method: 'POST', headers: { Prefer: 'return=representation' }, body: row });
+    }
+    const [kept] = (await stored.json()) as Array<{ id: number } | undefined>;
+    const mine = (seconds: number): string => `sender_hash=eq.${sender}&created_at=gte.${encodeURIComponent(isoSecondsAgo(seconds))}`;
+    const [burstOk, windowOk] = await Promise.all([
+      withinLimit(config, 'memorial_chat', mine(BURST_SECONDS), kept?.id, 1),
+      withinLimit(config, 'memorial_chat', mine(WINDOW_SECONDS), kept?.id, WINDOW_LIMIT),
+    ]);
+    if (kept && (!burstOk || !windowOk)) {
+      await takeBack(config, 'memorial_chat', kept.id);
+      throw new ApiError(429, '請慢慢說，稍等一會再發送。');
     }
     if (live) await tellTheSky(body.zone, body.room, { speaker, name: name.text || ANONYMOUS_NAME, body: line.text, x, z });
     sendJson(res, 201, { ok: true, held: !live });
@@ -89,4 +105,10 @@ async function tellTheSky(zone: unknown, room: unknown, line: { speaker: string;
   } catch {
     // the relay is down or slow: the line is still stored
   }
+}
+
+/** Whether this key is the one the bird's id was made from. */
+function speaksAs(voice: unknown, id: string): boolean {
+  if (typeof voice !== 'string' || !VOICE_PATTERN.test(voice)) return false;
+  return idFromDigest(createHash('sha256').update(`birds-in-hk:${voice}`).digest('hex')) === id;
 }
