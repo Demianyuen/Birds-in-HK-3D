@@ -78,6 +78,14 @@ describe('limits hold when many requests arrive at once', () => {
     expect(tables.memorial_flowers).toHaveLength(3);
   });
 
+  it('does not call a stored flower a failure when the second look cannot be made', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (address: string, init: RequestInit = {}) => (address.includes('order=created_at.asc')
+      ? new Response('down', { status: 503 }) : database(address, init))));
+    const answer = await call(flowers, 'POST', '/api/flowers', { name: '', message: '', kind: 'white-rose', x: 0, y: 5, z: 0 });
+    expect(answer.status).toBe(201);
+    expect(tables.memorial_flowers).toHaveLength(1);
+  });
+
   it('keeps one line of ten sent together', async () => {
     const answers = await Promise.all(Array.from({ length: 10 }, () => call(chat, 'POST', '/api/chat', { name: '', body: '願你們安息', x: 0, z: 0 })));
     expect(answers.filter(answer => answer.status === 201)).toHaveLength(1);
